@@ -18,6 +18,7 @@ function Flow() {
   const [step, setStep] = useState(0);
   const [code, setCode] = useState("");
   const [busy, setBusy] = useState(false);
+  const [members, setMembers] = useState(null);
   const [p, setP] = useState({ name: "", calls: "", crown: "Queen", color: "#F0506E", emoji: "🐦", theme: "dark", wall: 1, tz: Intl.DateTimeFormat().resolvedOptions().timeZone });
   const set = (k, v) => setP((x) => ({ ...x, [k]: v }));
   document.documentElement.style.setProperty("--accent", p.color);
@@ -30,6 +31,11 @@ function Flow() {
   ];
   const cur = steps[step];
   const next = async () => {
+    if (cur === "code") {
+      setBusy(true);
+      try { const r = await store.peek(code.trim()); setBusy(false); if (r.full) return setMembers(r.members); }
+      catch (e) { setBusy(false); return toast(e.message, "😕"); }
+    }
     if (step < steps.length - 1) return setStep(step + 1);
     setBusy(true);
     try {
@@ -39,6 +45,23 @@ function Flow() {
     } catch (e) { toast(e.message, "😕"); if (mode === "join") setStep(0); }
     setBusy(false);
   };
+  if (members) return (
+    <div className="ob fade-in">
+      <div className="row" style={{ marginBottom: 14 }}><button className="icon-btn soft" onClick={() => setMembers(null)} aria-label="Back"><Icon name="back" size={18} /></button></div>
+      <div className="ob-step">Welcome back</div>
+      <h2>This nest is already set up. <em>Which one are you?</em></h2>
+      <p className="sub">Tap your name to reconnect this phone. All your chats, photos and your baby are still there.</p>
+      <div className="col" style={{ marginTop: 22 }}>
+        {members.map((m) => (
+          <button key={m.uid} className="env-card" disabled={busy} onClick={async () => { setBusy(true); try { await store.rejoin(code.trim(), m.uid); burst("hearts"); } catch (e) { toast(e.message, "😕"); } setBusy(false); }}>
+            <div className="avatar" style={{ width: 48, height: 48, fontSize: 22, "--av": m.color || "#F0506E" }}><span>{m.emoji || (m.name || "?")[0]}</span></div>
+            <div className="grow"><b>I'm {m.name}</b></div>
+            <Icon name="right" />
+          </button>
+        ))}
+      </div>
+    </div>
+  );
   const can = { code: code.trim().length >= 6, name: p.name.trim().length > 0, calls: p.calls.trim().length > 0, crown: true, look: true }[cur];
 
   return (
@@ -136,10 +159,10 @@ export function PushCard({ ps, onDone, compact }) {
       <div className="card" style={{ marginTop: 16 }}>
         <div className="eyebrow"><Icon name="bell" size={14} /> Get notifications on iPhone</div>
         <ol className="install-steps" style={{ marginTop: 8 }}>
-          <li><span>Open this page in Safari</span></li>
-          <li><span>Tap the Share button <Icon name="share" size={16} style={{ verticalAlign: "-3px" }} /> at the bottom of Safari</span></li>
-          <li><span>Scroll down and choose "Add to Home Screen"</span></li>
-          <li><span>Open Lovebirds from your home screen, then tap "Turn on" when asked about notifications</span></li>
+          <li><span>Open this link in the <b>Safari app</b> itself. Links opened inside WhatsApp or Instagram can't be installed. Tap the compass icon or "Open in Safari" first.</span></li>
+          <li><span>Tap Share <Icon name="share" size={16} style={{ verticalAlign: "-3px" }} /> in the bottom bar. On the newest iOS, tap ••• first, then Share.</span></li>
+          <li><span>Swipe up on the share menu, scroll the list and tap "Add to Home Screen" (you may need "View More"), then Add</span></li>
+          <li><span>Open Lovebirds from the new home screen icon, enter your code again, then tap "Turn on" for notifications</span></li>
         </ol>
       </div>
     );

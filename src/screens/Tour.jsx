@@ -141,7 +141,7 @@ export default function Tour({ onCreate, onJoin }) {
           <ol className="next-steps">
             <li><b>Create your profile</b><span>Your name, what you call your partner, your colour and winner title.</span></li>
             <li><b>Invite your partner</b><span>You'll get a 6-letter code. Send it to them on WhatsApp and they tap "I have an invite code".</span></li>
-            <li><b>Add Lovebirds to your home screen</b><span>iPhone: open the link in Safari → Share → Add to Home Screen. Android: tap "Install" or Add to Home screen in the browser menu.</span></li>
+            <li><b>Add Lovebirds to your home screen</b><span>iPhone: open the link in the Safari app (not inside WhatsApp) → Share → scroll down → Add to Home Screen. Android: tap "Install" or Add to Home screen in the browser menu.</span></li>
             <li><b>Turn on notifications</b><span>Open Lovebirds from the home screen icon and tap "Turn on" so you never miss them.</span></li>
           </ol>
         </div>

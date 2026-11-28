@@ -83,12 +83,22 @@ begin
   return jsonb_build_object('token', tok, 'uid', u, 'cid', c, 'code', v_code, 'users', jsonb_build_array(u));
 end $$;
 
-create or replace function lb_join(p_code text, p_profile jsonb) returns jsonb language plpgsql security definer set search_path = public as $$
-declare cp lb_couples; u text := lb_rid(10); tok text := lb_rid(32); other text;
+create or replace function lb_join(p_code text, p_profile jsonb, p_as text default null) returns jsonb language plpgsql security definer set search_path = public as $$
+declare cp lb_couples; u text := lb_rid(10); tok text := lb_rid(32); other text; mem jsonb;
 begin
   select * into cp from lb_couples where code = upper(trim(p_code)) for update;
   if cp.cid is null then return jsonb_build_object('error', 'That code doesn''t exist. Double-check it?'); end if;
-  if coalesce(array_length(cp.users, 1), 0) >= 2 then return jsonb_build_object('error', 'This nest already has two lovebirds 🐦🐦'); end if;
+  -- Coming back on a new phone or browser: reconnect as an existing member.
+  if p_as is not null then
+    if not (p_as = any(cp.users)) then return jsonb_build_object('error', 'Could not find you in this nest'); end if;
+    insert into lb_tokens values (tok, p_as, cp.cid);
+    return jsonb_build_object('token', tok, 'uid', p_as, 'cid', cp.cid, 'code', cp.code, 'users', to_jsonb(cp.users));
+  end if;
+  if coalesce(array_length(cp.users, 1), 0) >= 2 then
+    select jsonb_agg(jsonb_build_object('uid', d.id, 'name', d.doc ->> 'name', 'emoji', d.doc ->> 'emoji', 'color', d.doc ->> 'color'))
+      into mem from lb_docs d where d.cid = cp.cid and d.col = 'profiles' and d.id = any(cp.users);
+    return jsonb_build_object('error', 'full', 'members', coalesce(mem, '[]'));
+  end if;
   other := cp.users[1];
   update lb_couples set users = array_append(users, u) where cid = cp.cid;
   insert into lb_tokens values (tok, u, cp.cid);
@@ -96,6 +106,19 @@ begin
   perform lb_push(cp.cid, other, jsonb_build_object('title', 'Lovebirds 🐦', 'body', coalesce(p_profile ->> 'name', 'Your love') || ' just joined your nest! 💞', 'url', '/'));
   return jsonb_build_object('token', tok, 'uid', u, 'cid', cp.cid, 'code', cp.code, 'users', to_jsonb(array_append(cp.users, u)));
 end $$;
+grant execute on function lb_join(text, jsonb, text) to anon;
+
+create or replace function lb_peek(p_code text) returns jsonb language plpgsql security definer set search_path = public as $$
+declare cp lb_couples; mem jsonb;
+begin
+  select * into cp from lb_couples where code = upper(trim(p_code));
+  if cp.cid is null then return jsonb_build_object('error', 'That code doesn''t exist. Double-check it?'); end if;
+  if coalesce(array_length(cp.users, 1), 0) < 2 then return jsonb_build_object('full', false); end if;
+  select jsonb_agg(jsonb_build_object('uid', d.id, 'name', d.doc ->> 'name', 'emoji', d.doc ->> 'emoji', 'color', d.doc ->> 'color'))
+    into mem from lb_docs d where d.cid = cp.cid and d.col = 'profiles' and d.id = any(cp.users);
+  return jsonb_build_object('full', true, 'members', coalesce(mem, '[]'));
+end $$;
+grant execute on function lb_peek(text) to anon;
 
 create or replace function lb_sync(p_token text, p_since bigint, p_seen boolean) returns jsonb language plpgsql security definer set search_path = public as $$
 declare a record; v_t bigint := lb_now(); docs jsonb; seen jsonb; us text[];
@@ -149,7 +172,7 @@ end $$;
 
 -- Only the app API is callable with the public key.
 revoke all on function lb_now(), lb_rid(int), lb_merge(jsonb, jsonb), lb_auth(text), lb_write(text, text, text, jsonb), lb_push(text, text, jsonb), lb_broadcast() from public, anon, authenticated;
-grant execute on function lb_create(jsonb, text), lb_join(text, jsonb), lb_sync(text, bigint, boolean), lb_put(text, text, text, jsonb, boolean, int, jsonb), lb_notify(text, jsonb), lb_subscribe(text, jsonb) to anon;
+grant execute on function lb_create(jsonb, text), lb_join(text, jsonb, text), lb_peek(text), lb_sync(text, bigint, boolean), lb_put(text, text, text, jsonb, boolean, int, jsonb), lb_notify(text, jsonb), lb_subscribe(text, jsonb) to anon;
 
 -- ---------- photo / voice storage ----------
 insert into storage.buckets (id, name, public, file_size_limit)

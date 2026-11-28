@@ -60,6 +60,11 @@ class Store {
     const r = await this.rpc("lb_join", { p_code: code, p_profile: profile });
     this.session = r; this.persist(); await this.sync(); this.emit(); return r;
   }
+  async peek(code) { return DEMO ? { full: false } : this.rpc("lb_peek", { p_code: code }); }
+  async rejoin(code, asUid) {
+    const r = await this.rpc("lb_join", { p_code: code, p_profile: {}, p_as: asUid });
+    this.session = r; this.since = 0; this.docs = {}; this.persist(); await this.sync(); this.emit(); return r;
+  }
   logout() { this.channel?.unsubscribe(); this.channel = null; this.session = null; this.docs = {}; this.since = 0; LS.del("lb_session"); LS.del("lb_docs"); LS.del("lb_since"); this.emit(); }
 
   lastSeenPing = 0;
