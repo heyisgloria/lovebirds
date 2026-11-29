@@ -14,8 +14,8 @@ import { DEFS } from "./games/games";
 
 const TABS = [
   { k: "home", l: "Home", i: "home" },
-  { k: "life", l: "Life", i: "life" },
   { k: "chat", l: "Chat", i: "chat" },
+  { k: "life", l: "Life", i: "life" },
   { k: "play", l: "Play", i: "play" },
   { k: "baby", l: "Baby", i: "baby" },
   { k: "us", l: "Us", i: "heart" },
