@@ -70,7 +70,10 @@ export default function App() {
   const idx = TABS.findIndex((t) => t.k === tab);
   const Screen = { home: Home, life: Life, chat: Chat, play: Play, baby: Nursery, us: Us }[tab] || Home;
   const waiting = games.filter((g) => g.id !== store.openGame).sort((a, b) => b.updatedAt - a.updatedAt)[0];
-  const banner = paired && waiting && <TurnBanner g={waiting} />;
+  const simReq = Object.values(s.docs.sim?.world?.requests || {}).find((r) => r && r.status === "pending" && r.by !== me && Date.now() - r.ts < 24 * 3600e3);
+  const banner = paired && (simReq && tab !== "life"
+    ? <button className="turn-banner" onClick={() => nav.go("life")}><span style={{ fontSize: 26 }}>{simReq.emoji}</span><div><b>{partner?.name} is asking</b><span>{simReq.text}</span></div><span className="go">Answer</span></button>
+    : waiting && <TurnBanner g={waiting} />);
   return (
     <Shell cls={banner ? "has-banner" : ""}>
       {banner}

@@ -15,6 +15,107 @@ const put = (id, doc, notify) => store.put("sim", id, doc, { merge: true, ...(no
 const live = (p) => p && Date.now() - (p.t || 0) < 150e3;
 const DRIVE_MS = 12000;
 
+/* ================= Ask first: shared decisions need the other person's yes ================= */
+export function ask(type, payload, text, emoji = "💞") {
+  const me = store.session.uid;
+  const id = "r" + newId();
+  return put("world", { requests: { [id]: { type, payload, text, emoji, by: me, ts: Date.now(), status: "pending" } } },
+    { ...N(`${emoji} ${myNameForPartner()} is asking…`, `${text}. Open Life to say yes or no 💞`, "/#life"), sticky: true });
+}
+const coinTotal = () => Object.values(store.docs.coins || {}).reduce((a, c) => a + (c.amt || 0), 0);
+/** Runs on the phone of the person who says yes. Returns an error message if it can't happen. */
+export async function runRequest(r) {
+  const w = store.docs.sim?.world || {};
+  const p = r.payload || {};
+  switch (r.type) {
+    case "house": {
+      const h = HOUSES.find((x) => x.k === p.house);
+      if (coinTotal() < h.price) return `You need ${h.price - coinTotal()} more coins. Play games together to earn them!`;
+      await spend(h.price, `Bought the ${h.n} 🔑`);
+      await put("world", { house: h.k, movedIn: Date.now() });
+      burst("confetti"); return null;
+    }
+    case "checkout": {
+      const cart = Object.entries(w.cart || {}).filter(([id, v]) => v && p.ids.includes(id));
+      const lookup = (c) => (c.kind === "grocery" ? GROCERIES : c.kind === "clothes" ? CLOTHES : FURNITURE).find((x) => x.k === c.key);
+      const sum = cart.reduce((a, [, c]) => a + (lookup(c)?.price || 0), 0);
+      if (coinTotal() < sum) return `We need ${sum - coinTotal()} more coins 🪙`;
+      const storage = {}, pantry = { ...(w.pantry || {}) }, closet = {};
+      cart.forEach(([id, c]) => { if (c.kind === "furniture") storage[id] = c.key; else if (c.kind === "grocery") pantry[c.key] = (pantry[c.key] || 0) + 1; else closet[c.key] = true; });
+      await spend(sum, `Shopping at the mall 🛍️ (${cart.length} items)`);
+      await put("world", { storage, pantry, closet, cart: Object.fromEntries(cart.map(([id]) => [id, null])) });
+      burst("confetti"); return null;
+    }
+    case "setup": {
+      const storage = Object.entries(w.storage || {}).filter(([, v]) => v);
+      const rooms = {}, counts = {};
+      storage.forEach(([id, key]) => {
+        const f = FMAP[key]; if (!f) return;
+        const rm = f.room; counts[rm] = (counts[rm] || 0) + 1; const n = counts[rm];
+        const x = f.wall ? 30 + ((n * 23) % 50) : 15 + ((n * 29) % 70), y = f.wall ? 44 : f.floor ? 82 : 64 + ((n * 11) % 22);
+        (rooms[rm] = rooms[rm] || {})[id] = { key, x, y };
+      });
+      await put("world", { rooms, storage: Object.fromEntries(storage.map(([id]) => [id, null])) });
+      return null;
+    }
+    case "outfit": await put("av_" + p.uid, p.look); return null;
+    case "hug": case "kiss": case "dance": await put("world", { moment: { type: r.type, by: r.by, ts: Date.now(), place: p.place } }); burst("hearts"); return null;
+    case "cook": {
+      const rc = RECIPES.find((x) => x.k === p.recipe);
+      const pantry = { ...(w.pantry || {}) };
+      if (rc.needs.some((k) => !(pantry[k] > 0))) return "We're missing groceries for this now 🛒";
+      rc.needs.forEach((k) => (pantry[k] -= 1));
+      await put("world", { pantry, cook: { recipe: rc.k, step: 0, turn: r.by, by: r.by, status: "cooking", ts: Date.now() } });
+      return null;
+    }
+    case "ride": {
+      const rd = RIDES.find((x) => x.k === p.ride);
+      if (coinTotal() < rd.price) return "Not enough coins for this ride 🪙";
+      await spend(rd.price, `${rd.n} ride`);
+      const users = store.session.users;
+      await put("outing", { ride: rd.k, stage: "arriving", stageAt: Date.now(), ts: Date.now(), ready: Object.fromEntries(users.map((u) => [u, false])) });
+      return null;
+    }
+    case "movie": await put("outing", { movie: p.movie, ts: Date.now() }); return null;
+    case "order": {
+      if (coinTotal() < p.price) return "Not enough coins 🪙";
+      await spend(p.price, p.n);
+      await put("outing", { orders: { [newId()]: p.e }, ts: Date.now() });
+      return null;
+    }
+    case "gohome": { const users = store.session.users; await put("outing", { stage: "ridehome", stageAt: Date.now(), ts: Date.now(), ready: Object.fromEntries(users.map((u) => [u, false])) }); return null; }
+  }
+  return null;
+}
+
+function Requests({ world }) {
+  const { me, partner } = useMe();
+  const reqs = Object.entries(world.requests || {}).filter(([, r]) => r && r.status === "pending" && Date.now() - r.ts < 24 * 3600e3).sort((a, b) => a[1].ts - b[1].ts);
+  if (!reqs.length) return null;
+  const decide = async (id, r, yes) => {
+    if (yes) {
+      const err = await runRequest(r);
+      if (err) { toast(err, "🪙"); return; }
+    }
+    await put("world", { requests: { [id]: { status: yes ? "approved" : "declined", decidedAt: Date.now() } } },
+      N(yes ? `✅ ${myNameForPartner()} said yes!` : `🙅 ${myNameForPartner()} said not now`, r.text, "/#life"));
+    toast(yes ? "Done ✅" : "Declined");
+  };
+  return (
+    <div className="requests">
+      {reqs.map(([id, r]) => (
+        <div key={id} className={"request" + (r.by === me ? " mine" : "")}>
+          <span className="rq-e">{r.emoji}</span>
+          <div className="grow"><b>{r.by === me ? "You asked" : `${partner?.name} is asking`}</b><span>{r.text}</span></div>
+          {r.by === me
+            ? <button className="btn xs plain" onClick={() => put("world", { requests: { [id]: { status: "cancelled" } } })}>Cancel</button>
+            : (<><button className="btn xs plain" onClick={() => decide(id, r, false)}>Not now</button><button className="btn xs" onClick={() => decide(id, r, true)}>Yes 💞</button></>)}
+        </div>
+      ))}
+    </div>
+  );
+}
+
 export default function Life() {
   const { me, partnerId, my, partner } = useMe();
   const sim = useCol("sim");
@@ -31,6 +132,7 @@ export default function Life() {
   }, []);
 
   if (!myAv) return <AvatarStudio first />;
+  if (!sim["av_" + partnerId]) return <WaitForPartner />;
   if (!world.house) return <Agent world={world} />;
   return <World world={world} sim={sim} />;
 }
@@ -43,7 +145,10 @@ function AvatarStudio({ first, onDone, forUid }) {
   const [look, setLook] = useState({ ...DEFAULT_LOOK, ...(sim["av_" + who] || {}) });
   const closet = sim.world?.closet || {};
   const owned = CLOTHES.filter((c) => c.price === 0 || closet[c.k]);
-  const save = async () => { await put("av_" + who, look); toast(first ? "Looking good! 😍" : "Outfit saved"); onDone?.(); };
+  const save = async () => {
+    if (who !== me) { await ask("outfit", { uid: who, look }, "Wear the outfit I picked for you 👗", "👗"); toast(`Sent to ${partner?.name} to approve 👗`); onDone?.(); return; }
+    await put("av_" + who, look); toast(first ? "Looking good! 😍" : "Outfit saved"); onDone?.();
+  };
   const set = (k, v) => setLook((l) => ({ ...l, [k]: v }));
   return (
     <div className={first ? "screen fade-in" : ""}>
@@ -69,44 +174,42 @@ function AvatarStudio({ first, onDone, forUid }) {
   );
 }
 
+function WaitForPartner() {
+  const { me, partner } = useMe();
+  const sim = useCol("sim");
+  return (
+    <div className="screen fade-in">
+      <Header sub="Our life" title={<>Waiting for <em>{partner?.name}</em></>} />
+      <div className="studio-stage" style={{ height: 300 }}><div className="row" style={{ gap: 30, alignItems: "flex-end" }}><Avatar look={sim["av_" + me]} size={100} pose="wave" name="You" /><div className="ghost-av">?</div></div></div>
+      <p className="muted center" style={{ fontWeight: 500, margin: "16px 0" }}>Your avatar is ready 😍 {partner?.name} needs to make theirs before you can choose a home together. Big decisions are made by both of you.</p>
+      <button className="btn" onClick={() => { store.notify({ ...N(`🏡 ${myNameForPartner()} is waiting for you in Our Life`, "Create your avatar so you can pick a house together 💞", "/#life"), sticky: true }); toast(`Reminded ${partner?.name} 💌`); }}>Remind {partner?.name} 💌</button>
+    </div>
+  );
+}
+
 /* ================= Estate agent: choose a house together ================= */
 function Agent({ world }) {
   const { me, partner } = useMe();
   const { total } = useCoins();
-  const prop = world.proposal;
-  const propose = (h) => put("world", { proposal: { house: h.k, by: me, ts: Date.now() } }, N(`🏡 ${myNameForPartner()} found a house!`, `${h.n} for ${h.price} coins. Approve it so you can move in 🔑`, "/#life"));
-  const approve = async () => {
-    const h = HOUSES.find((x) => x.k === prop.house);
-    if (total < h.price) return toast(`You need ${h.price - total} more coins. Play games together to earn them!`, "🪙");
-    await spend(h.price, `Bought the ${h.n} 🔑`);
-    await put("world", { house: h.k, proposal: null, movedIn: Date.now() }, N("🔑 You got the keys!", `Welcome home to your ${h.n} 🏡`, "/#life"));
-    burst("confetti");
-  };
+  const pending = Object.values(world.requests || {}).find((r) => r?.type === "house" && r.status === "pending");
+  const propose = (h) => ask("house", { house: h.k }, `Buy the ${h.n} for ${h.price} coins`, "🏡");
   return (
     <div className="screen fade-in">
       <Header sub="Our life · step 2" title={<>Find our <em>home</em></>} right={<span className="coins-pill"><Coin size={20} />{total}</span>} />
-      <div className="lstage"><AgentBG /><div className="agent-person"><Avatar look={{ skin: SKINS[4], style: "fade", top: "suit", bottom: "trousers", hair: "#1A1210" }} size={64} pose="wave" /><div className="av-bubble static">Hi! I'm Tunde, your agent 🏠 Which one do you love?</div></div></div>
-      {prop && (
-        <div className="card tinted" style={{ marginTop: 12 }}>
-          <b>{prop.by === me ? `Waiting for ${partner?.name} to approve` : `${partner?.name} loves this one`}: {HOUSES.find((h) => h.k === prop.house)?.n}</b>
-          <div className="row" style={{ marginTop: 10 }}>
-            {prop.by !== me && <button className="btn sm grow" onClick={approve}>Approve & buy 🔑</button>}
-            <button className="btn sm plain grow" onClick={() => put("world", { proposal: null })}>{prop.by === me ? "Cancel" : "Keep looking"}</button>
-          </div>
-        </div>
-      )}
+      <Requests world={world} />
+      <div className="lstage"><AgentBG /><div className="agent-person"><Avatar look={{ skin: SKINS[4], style: "fade", top: "suit", bottom: "trousers", hair: "#1A1210" }} size={64} pose="wave" /><div className="av-bubble static">Hi! I'm Tunde, your agent 🏠 Pick one and I'll ask {partner?.name} too.</div></div></div>
       <div className="col" style={{ marginTop: 12 }}>
         {HOUSES.map((h) => (
           <div key={h.k} className="card listing">
             <div className="listing-img" style={{ background: `linear-gradient(160deg, ${h.wall}, ${h.floor})` }}>{h.img}</div>
             <div className="grow">
               <b>{h.n}</b><div className="tiny muted">{h.area} · {h.beds} bed · {h.desc}</div>
-              <div className="row" style={{ marginTop: 8 }}><span className="pill gold"><Coin size={13} /> {h.price}</span><div className="grow" /><button className="btn xs" disabled={prop?.house === h.k} onClick={() => propose(h)}>{prop?.house === h.k ? "Proposed" : "We want this"}</button></div>
+              <div className="row" style={{ marginTop: 8 }}><span className="pill gold"><Coin size={13} /> {h.price}</span><div className="grow" /><button className="btn xs" disabled={!!pending} onClick={() => propose(h)}>{pending?.payload?.house === h.k ? "Asked ✓" : `Ask ${partner?.name}`}</button></div>
             </div>
           </div>
         ))}
       </div>
-      <p className="tiny muted center" style={{ margin: "14px 0 20px", fontWeight: 500 }}>One of you picks, the other approves. Buying uses your shared coins.</p>
+      <p className="tiny muted center" style={{ margin: "14px 0 20px", fontWeight: 500 }}>Nothing is bought until you both agree. One asks, the other says yes.</p>
     </div>
   );
 }
@@ -136,6 +239,7 @@ function World({ world, sim }) {
         <Segmented value={place} onChange={(v) => (v === "out" ? setSheet("outing") : go(v))} options={[{ v: "home", l: "🏠 Home" }, { v: "mall", l: "🛍️ Mall" }, { v: "out", l: "🚗 Go out" }]} />
         <span className="mini-pill"><Coin size={14} />{total}</span>
       </div>
+      <Requests world={world} />
       {inOuting ? <Outing outing={outing} sim={sim} /> : (<>
         {place === "home" && (
           <div className="room-tabs">{house.rooms.map((r) => <button key={r} className={"chip" + (room === r ? " on" : "")} onClick={() => go("home", r)}>{ROOMS[r].e} {ROOMS[r].n}</button>)}</div>
@@ -260,23 +364,12 @@ function Stage({ world, sim, house, place, room, dept, placeKey, together, arran
 function HomeBar({ world, room, arrange, setArrange, onSheet, together }) {
   const { me, partnerId, partner } = useMe();
   const storage = Object.entries(world.storage || {}).filter(([, v]) => v);
-  const setup = async () => {
-    const rooms = {};
-    const counts = {};
-    storage.forEach(([id, key]) => {
-      const f = FMAP[key]; if (!f) return;
-      const r = f.room; counts[r] = (counts[r] || 0) + 1; const n = counts[r];
-      const x = f.wall ? 30 + ((n * 23) % 50) : 15 + ((n * 29) % 70), y = f.wall ? 44 : f.floor ? 82 : 64 + ((n * 11) % 22);
-      (rooms[r] = rooms[r] || {})[id] = { key, x, y };
-    });
-    await put("world", { rooms, storage: Object.fromEntries(storage.map(([id]) => [id, null])) });
-    toast("Everything is set up ✨"); burst("hearts");
-  };
+
   const act = (type) => {
     if (type === "sit" || type === "stand" || type === "wave" || type === "dance") return put("pos_" + me, { pose: type, t: Date.now() });
     if (!together) { store.notify(N(`${type === "kiss" ? "😘" : "🤗"} ${myNameForPartner()} wants a ${type}`, "Come to Our Life, they're waiting 🏠", "/#life")); return toast(`${partner?.name} isn't here. We let them know 💌`); }
-    put("world", { moment: { type, by: me, ts: Date.now(), place: store.docs.sim?.["pos_" + me]?.place } }, N(type === "kiss" ? `😘 ${myNameForPartner()} kissed you` : `🤗 ${myNameForPartner()} hugged you`, "In your little home 🏠", "/#life"));
-    burst("hearts"); haptic(40);
+    ask(type, { place: store.docs.sim?.["pos_" + me]?.place }, type === "kiss" ? "Can I have a kiss? 😘" : "Come here, I want a hug 🤗", type === "kiss" ? "😘" : "🤗");
+    toast(`Asked ${partner?.name} 💞`); haptic(20);
   };
   return (
     <div className="home-bar">
@@ -285,7 +378,7 @@ function HomeBar({ world, room, arrange, setArrange, onSheet, together }) {
       </div>
       <div className="row" style={{ gap: 8, marginTop: 8 }}>
         <button className={"btn xs " + (arrange ? "" : "plain")} onClick={() => setArrange(!arrange)}>{arrange ? "✓ Done arranging" : "✋ Arrange furniture"}</button>
-        {storage.length > 0 && <button className="btn xs" onClick={setup}>✨ Set up everything ({storage.length})</button>}
+        {storage.length > 0 && <button className="btn xs" onClick={() => ask("setup", {}, `Set up the ${storage.length} new thing${storage.length === 1 ? "" : "s"} in our home`, "✨")}>✨ Set up everything ({storage.length})</button>}
         <button className="btn xs plain" onClick={() => onSheet("dress")}>👗 Wardrobe</button>
       </div>
       <p className="tiny muted" style={{ marginTop: 8, fontWeight: 500 }}>Tap the floor to walk. Tap furniture to use it: sit, watch TV, make the bed, cook, water the plant, open the crib. 💡 switches the lights.</p>
@@ -303,14 +396,7 @@ function Mall({ world, dept }) {
   const add = (it) => { haptic(10); put("world", { cart: { [newId()]: { key: it.k, kind: it.kind, by: me, ts: Date.now() } } }); toast(`${it.n} added to our cart 🛒`); };
   const lookup = (c) => (c.kind === "grocery" ? GROCERIES : c.kind === "clothes" ? CLOTHES : FURNITURE).find((x) => x.k === c.key);
   const sum = cart.reduce((a, [, c]) => a + (lookup(c)?.price || 0), 0);
-  const checkout = async () => {
-    if (total < sum) return toast(`We need ${sum - total} more coins 🪙`);
-    const storage = {}, pantry = { ...(world.pantry || {}) }, closet = {};
-    cart.forEach(([id, c]) => { if (c.kind === "furniture") storage[id] = c.key; else if (c.kind === "grocery") pantry[c.key] = (pantry[c.key] || 0) + 1; else closet[c.key] = true; });
-    await spend(sum, `Shopping at the mall 🛍️ (${cart.length} items)`);
-    await put("world", { storage, pantry, closet, cart: Object.fromEntries(cart.map(([id]) => [id, null])) }, N(`🛍️ ${myNameForPartner()} checked out our cart`, `${cart.length} things for our home. Go set it up ✨`, "/#life"));
-    setOpen(false); burst("confetti");
-  };
+
   return (
     <>
       <div className="mall-grid">
@@ -331,7 +417,7 @@ function Mall({ world, dept }) {
             ); })}
           </div>
         )}
-        {cart.length > 0 && <button className="btn" style={{ marginTop: 14 }} onClick={checkout}>Pay {sum} coins</button>}
+        {cart.length > 0 && <button className="btn" style={{ marginTop: 14 }} onClick={() => { ask("checkout", { ids: cart.map(([id]) => id), sum }, `Buy our cart: ${cart.length} item${cart.length === 1 ? "" : "s"} for ${sum} coins`, "🛍️"); setOpen(false); toast(`Asked ${partner?.name} to approve 🛍️`); }}>Ask {partner?.name} to buy it ({sum} coins)</button>}
       </Sheet>
     </>
   );
@@ -343,7 +429,7 @@ function DressBoth({ onDone }) {
   const [who, setWho] = useState(me);
   return (<>
     <Segmented value={who} onChange={setWho} options={[{ v: me, l: "Dress me" }, { v: partnerId, l: `Dress ${partner?.name}` }]} />
-    <div style={{ marginTop: 10 }}><AvatarStudio key={who} forUid={who} onDone={() => { if (who !== me) store.notify(N(`👗 ${myNameForPartner()} picked your outfit`, "Go look at yourself 😍", "/#life")); onDone(); }} /></div>
+    <div style={{ marginTop: 10 }}><AvatarStudio key={who} forUid={who} onDone={onDone} /></div>
   </>);
 }
 
@@ -355,8 +441,7 @@ function Cooking({ world }) {
   const start = (r) => {
     const missing = r.needs.filter((k) => !(pantry[k] > 0));
     if (missing.length) return toast(`We need ${missing.map((k) => GROCERIES.find((g) => g.k === k)?.n).join(", ")}. Get them at the mall 🛒`);
-    const next = { ...pantry }; r.needs.forEach((k) => (next[k] -= 1));
-    put("world", { pantry: next, cook: { recipe: r.k, step: 0, turn: me, by: me, status: "cooking", ts: Date.now() } }, N(`🍳 ${myNameForPartner()} started cooking ${r.n}`, "Come help! You take turns on each step", "/#life"));
+    ask("cook", { recipe: r.k }, `Cook ${r.n} together (uses our groceries)`, r.e); toast(`Asked ${partner?.name} to cook with you 🍳`);
   };
   if (!c) return (<>
     <p className="muted" style={{ fontWeight: 500, marginBottom: 12 }}>Pick a recipe. You take turns doing each step, live.</p>
@@ -421,7 +506,8 @@ function Outing({ outing, sim }) {
     </div>
   );
   const stageAct = (type) => { set({ moment: { type, by: me, ts: Date.now() } }, N(type === "kiss" ? `😘 ${myNameForPartner()} kissed you` : type === "cheers" ? `🥂 ${myNameForPartner()} says cheers` : `🤗 ${myNameForPartner()} hugged you`, `On your ${o.n.toLowerCase()}`, "/#life")); burst("hearts"); };
-  const moment = outing.moment && Date.now() - outing.moment.ts < 3500 ? outing.moment : null;
+  const wm = store.docs.sim?.world?.moment;
+  const moment = (outing.moment && Date.now() - outing.moment.ts < 3500 ? outing.moment : null) || (wm && Date.now() - wm.ts < 3500 && !wm.place ? wm : null);
 
   if (outing.stage === "invite") return (
     <div className="card center" style={{ marginTop: 12 }}>
@@ -448,7 +534,7 @@ function Outing({ outing, sim }) {
     <div className="card" style={{ marginTop: 10 }}>
       <div className="eyebrow">Step 2 · Order a ride</div>
       <div className="col" style={{ marginTop: 10 }}>
-        {RIDES.map((r) => <button key={r.k} className="env-card" onClick={async () => { if (total < r.price) return toast("Not enough coins 🪙"); await spend(r.price, `${r.n} ride`); set({ ride: r.k, stage: "arriving", stageAt: Date.now(), ready: { [me]: false, [partnerId]: false } }, N(`🚗 ${myNameForPartner()} booked a ${r.n.toLowerCase()}`, `Arriving in ${r.eta}. Get in!`, "/#life")); }}><div className="env-ic" style={{ background: r.color + "33" }}>{r.e}</div><div className="grow"><b>{r.n}</b><div className="tiny muted">{r.eta} away</div></div><span className="pill gold"><Coin size={12} />{r.price}</span></button>)}
+        {RIDES.map((r) => <button key={r.k} className="env-card" onClick={() => { ask("ride", { ride: r.k }, `Book a ${r.n.toLowerCase()} for ${r.price} coins`, r.e); toast(`Asked ${partner?.name} 🚗`); }}><div className="env-ic" style={{ background: r.color + "33" }}>{r.e}</div><div className="grow"><b>{r.n}</b><div className="tiny muted">{r.eta} away</div></div><span className="pill gold"><Coin size={12} />{r.price}</span></button>)}
       </div>
     </div>
   );
@@ -478,16 +564,16 @@ function Outing({ outing, sim }) {
           {seated(o.venue === "beach" ? (moment ? "hug" : "stand") : "sit")}
           {moment && <div className="moment">{moment.type === "kiss" ? "💋" : moment.type === "cheers" ? "🥂" : "💞"}</div>}
         </div>
-        {o.venue === "cinema" && !m && <div className="row" style={{ flexWrap: "wrap", gap: 6, marginTop: 10 }}>{MOVIES.map((mv) => <button key={mv.k} className="chip" onClick={() => set({ movie: mv.k })}>🎬 {mv.n}</button>)}</div>}
+        {o.venue === "cinema" && !m && <div className="row" style={{ flexWrap: "wrap", gap: 6, marginTop: 10 }}>{MOVIES.map((mv) => <button key={mv.k} className="chip" onClick={() => { ask("movie", { movie: mv.k }, `Watch "${mv.n}" (${mv.g})`, "🎬"); toast(`Asked ${partner?.name} 🎬`); }}>🎬 {mv.n}</button>)}</div>}
         <div className="acts" style={{ marginTop: 10 }}>
           <button onClick={() => setMenu(true)}><span>🧾</span>order</button>
-          <button onClick={() => stageAct("hug")}><span>🤗</span>hug</button>
-          <button onClick={() => stageAct("kiss")}><span>😘</span>kiss</button>
+          <button onClick={() => { ask("hug", {}, "Come here, I want a hug 🤗", "🤗"); toast(`Asked ${partner?.name} 🤗`); }}><span>🤗</span>hug</button>
+          <button onClick={() => { ask("kiss", {}, "Can I have a kiss? 😘", "😘"); toast(`Asked ${partner?.name} 😘`); }}><span>😘</span>kiss</button>
           <button onClick={() => stageAct("cheers")}><span>🥂</span>cheers</button>
-          <button onClick={() => advance("ridehome")}><span>🏠</span>go home</button>
+          <button onClick={() => { ask("gohome", {}, "Head home now?", "🏠"); toast(`Asked ${partner?.name} 🏠`); }}><span>🏠</span>go home</button>
         </div>
         <Sheet open={menu} onClose={() => setMenu(false)} title="Menu">
-          <div className="shop-grid">{(MENU[o.venue] || []).map((it) => <button key={it.k} className="shop-it" onClick={async () => { if (total < it.price) return toast("Not enough coins 🪙"); await spend(it.price, it.n); set({ orders: { [newId()]: it.e } }, N(`${it.e} ${myNameForPartner()} ordered ${it.n}`, `On your ${o.n.toLowerCase()}`, "/#life")); setMenu(false); }}><span className="se">{it.e}</span><span className="sn">{it.n}</span><span className="sp"><Coin size={13} />{it.price}</span></button>)}</div>
+          <div className="shop-grid">{(MENU[o.venue] || []).map((it) => <button key={it.k} className="shop-it" onClick={() => { ask("order", { e: it.e, n: it.n, price: it.price }, `Order ${it.n} for ${it.price} coins`, it.e); setMenu(false); toast(`Asked ${partner?.name} ${it.e}`); }}><span className="se">{it.e}</span><span className="sn">{it.n}</span><span className="sp"><Coin size={13} />{it.price}</span></button>)}</div>
         </Sheet>
       </div>
     );

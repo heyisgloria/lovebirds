@@ -147,6 +147,18 @@ function playBot(id, bf) {
 }
 
 function simBot(doc, bf, me) {
+  const reqs = Object.entries(store.docs.sim?.world?.requests || {}).filter(([, r]) => r && r.status === "pending" && r.by === me);
+  for (const [id, r] of reqs) {
+    if (window.__lbAsked?.[id]) continue;
+    (window.__lbAsked = window.__lbAsked || {})[id] = 1;
+    setTimeout(async () => {
+      const { runRequest } = await import("../screens/Life.jsx");
+      const err = await runRequest(r);
+      const w = store.docs.sim.world;
+      store.botPut("sim", "world", { ...w, requests: { ...w.requests, [id]: { ...r, status: err ? "declined" : "approved" } } });
+      store.botPut("messages", "m" + uid(), { by: bf, type: "text", text: err ? "we can't afford that yet 😭" : r.type === "kiss" ? "😘😘😘" : r.type === "hug" ? "come here 🤗" : "yes baby, let's do it 💞", ts: Date.now(), sim: true });
+    }, 2600);
+  }
   const later = (ms, fn) => setTimeout(fn, ms);
   const put = (id, patch) => { const cur = store.docs.sim?.[id] || {}; const merge = (a, b) => { const o = { ...a }; for (const k in b) o[k] = b[k] && typeof b[k] === "object" && !Array.isArray(b[k]) && a?.[k] && typeof a[k] === "object" ? merge(a[k], b[k]) : b[k]; return o; }; store.botPut("sim", id, merge(cur, patch)); };
   const w = store.docs.sim?.world || {};
@@ -155,11 +167,6 @@ function simBot(doc, bf, me) {
     if (mine.place !== doc.place || Math.abs((mine.x || 0) - (doc.x ?? 50)) > 25) later(1800, () => put("pos_" + bf, { place: doc.place, x: Math.min(90, (doc.x ?? 45) + 14), y: doc.y ?? 80, pose: "walk", face: -1, t: Date.now() }));
     later(3200, () => put("pos_" + bf, { pose: "stand", t: Date.now() }));
   }
-  if (doc.id === "world" && w.proposal && w.proposal.by === me) later(2500, () => {
-    const prices = { studio: 250, bungalow: 450, duplex: 1200, villa: 2500 };
-    store.botPut("coins", "bothouse" + Date.now(), { by: bf, amt: -prices[w.proposal.house], why: "Bought our house 🔑", ts: Date.now() });
-    put("world", { house: w.proposal.house, proposal: null, movedIn: Date.now() });
-  });
   if (doc.id === "world" && w.cook?.status === "cooking" && w.cook.turn === bf) later(2200, () => {
     const steps = { jollof: 6, pancakes: 5, pasta: 5, dodo: 4 }[w.cook.recipe] || 5;
     put("world", { cook: { step: w.cook.step + 1, turn: me, status: w.cook.step + 1 >= steps ? "ready" : "cooking" } });
