@@ -1,7 +1,8 @@
 import React, { useEffect, useRef, useState } from "react";
 import { store, useMe, useList, compressImage, timeAgo, uid as newId } from "../lib/store";
-import { Icon, Avatar, Sheet, toast, burst, Portal } from "../ui";
+import { Icon, Avatar, Sheet, toast, burst, Portal, haptic } from "../ui";
 import { earn, countToday, myNameForPartner, N, markActive } from "../lib/love";
+import StoryCreator from "./StoryCreator";
 
 const DAY = 86400e3;
 export function useStories() {
@@ -21,55 +22,9 @@ export async function saveMedia(url, name = "lovebirds.jpg") {
   } catch { toast("Couldn't save, try long-pressing the photo", "🙈"); }
 }
 
-/* ---------------- Composer ---------------- */
+/* ---------------- Composer: the Instagram-style creator ---------------- */
 export function Composer({ onClose, prompt }) {
-  const [file, setFile] = useState(null);
-  const [prev, setPrev] = useState(null);
-  const [cap, setCap] = useState(prompt ? "" : "");
-  const [busy, setBusy] = useState(false);
-  const cam = useRef(), lib = useRef();
-  useEffect(() => { setTimeout(() => cam.current?.click(), 250); }, []);
-  const pick = (e) => { const f = e.target.files?.[0]; if (!f) return; setFile(f); setPrev(URL.createObjectURL(f)); };
-  const post = async () => {
-    setBusy(true);
-    try {
-      const blob = await compressImage(file);
-      const url = await store.upload(blob);
-      const id = newId();
-      await store.put("posts", id, { media: url, caption: cap.trim(), ts: Date.now(), prompt: prompt || null }, { notify: N(`📸 ${myNameForPartner()} just posted`, cap.trim() || "Tap to see what they're up to 👀", "/#home") });
-      if (countToday("story_") < 3) earn(`story_${Date.now()}_${new Date().toISOString().slice(0, 10)}`, 5, "Shared your day");
-      markActive();
-      burst("hearts");
-      onClose(true);
-    } catch (e) { toast(e.message || "Upload failed", "😕"); }
-    setBusy(false);
-  };
-  return (
-    <Portal><div className="composer">
-      <div className="composer-prev">
-        {prev ? <img src={prev} alt="" /> : (
-          <div className="center" style={{ padding: 30 }}>
-            <div style={{ fontSize: 56 }}>📸</div>
-            <h3 className="display" style={{ fontSize: 22, marginTop: 10 }}>Show them your world</h3>
-            <p style={{ opacity: .7, marginTop: 6, fontWeight: 600 }}>{prompt || "Your POV. No filters needed."}</p>
-          </div>
-        )}
-        {prev && <input className="composer-cap" placeholder="Add a caption…" value={cap} onChange={(e) => setCap(e.target.value)} maxLength={120} />}
-        <button className="vb" style={{ position: "absolute", top: 12, left: 12, background: "rgba(0,0,0,.35)" }} onClick={() => onClose(false)} aria-label="Close"><Icon name="close" /></button>
-      </div>
-      <div className="composer-bar">
-        <button className="vb" onClick={() => lib.current.click()} aria-label="Library"><Icon name="image" size={26} /></button>
-        {prev ? (
-          <button className="btn" style={{ flex: 1, maxWidth: 220 }} disabled={busy} onClick={post}>{busy ? "Sending…" : <>Share with them <Icon name="send" size={18} /></>}</button>
-        ) : (
-          <button className="shutter" onClick={() => cam.current.click()} aria-label="Camera"><i /></button>
-        )}
-        <button className="vb" onClick={() => { setFile(null); setPrev(null); cam.current.click(); }} aria-label="Retake"><Icon name="camera" size={26} /></button>
-      </div>
-      <input ref={cam} type="file" accept="image/*" capture="environment" hidden onChange={pick} />
-      <input ref={lib} type="file" accept="image/*" hidden onChange={pick} />
-    </div></Portal>
-  );
+  return <StoryCreator onClose={onClose} prompt={prompt} />;
 }
 
 /* ---------------- Viewer ---------------- */
@@ -84,6 +39,7 @@ export function StoryViewer({ posts, start = 0, onClose }) {
   const p = posts[i];
   const author = p?.by === me ? my : partner;
   const timer = useRef();
+  const y0 = useRef(null);
 
   useEffect(() => {
     if (!p) return onClose();
@@ -110,7 +66,7 @@ export function StoryViewer({ posts, start = 0, onClose }) {
   return (
     <Portal><div className="viewer">
       <div className="viewer-media"><img src={p.media} alt="" /></div>
-      <div className="tapzones" onPointerDown={() => setPaused(true)} onPointerUp={() => setPaused(false)}>
+      <div className="tapzones" onPointerDown={(e) => { setPaused(true); y0.current = e.clientY; }} onPointerUp={(e) => { setPaused(false); if (e.clientY - (y0.current || e.clientY) > 90) onClose(); }}>
         <div onClick={prev} /><div onClick={next} />
       </div>
       <div className="viewer-top">
@@ -122,10 +78,13 @@ export function StoryViewer({ posts, start = 0, onClose }) {
           </div>
           <button className="vb" onClick={() => { setPaused(true); saveMedia(p.media); }} aria-label="Save"><Icon name="download" /></button>
           <button className="vb" onClick={() => { setPaused(true); setFolderOpen(true); }} aria-label="Add to folder"><Icon name="folder" /></button>
+          {p.by === me && <button className="vb" onClick={() => { setPaused(true); if (window.confirm?.("Delete this story?") !== false) { store.put("posts", p.id, { deleted: true }, { merge: true }); toast("Story deleted"); next(); } else setPaused(false); }} aria-label="Delete"><Icon name="trash" /></button>}
           <button className="vb" onClick={onClose} aria-label="Close"><Icon name="close" /></button>
         </div>
       </div>
       {p.caption && <div className="viewer-cap"><span>{p.caption}</span></div>}
+      {p.poll && <StoryPoll p={p} me={me} onPause={setPaused} />}
+      {p.ask && <StoryAsk p={p} me={me} author={author} onPause={setPaused} />}
       {pop && <div key={pop.k} className="react-pop">{pop.e}</div>}
       <div className="viewer-bottom">
         {p.by !== me ? (<>
@@ -176,5 +135,39 @@ export function FolderSheet({ open, post, onClose }) {
         </div>
       </div>
     </Sheet>
+  );
+}
+
+function StoryPoll({ p, me, onPause }) {
+  const votes = p.votes || {};
+  const mine = votes[me];
+  const counts = [0, 1].map((i) => Object.values(votes).filter((v) => v === i).length);
+  const total = counts[0] + counts[1];
+  const vote = (i) => {
+    if (mine !== undefined || p.by === me) return;
+    haptic(20);
+    store.put("posts", p.id, { votes: { [me]: i } }, { merge: true, notify: N(`📊 ${myNameForPartner()} voted on your poll`, `"${p.poll.q}" → ${p.poll.a[i]}`, "/#home") });
+  };
+  const show = mine !== undefined || p.by === me;
+  return (
+    <div className="ed-item" style={{ left: p.poll.x * 100 + "%", top: p.poll.y * 100 + "%", transform: `translate(-50%,-50%) rotate(${p.poll.r}deg) scale(${p.poll.s})`, zIndex: 4 }} onPointerDown={(e) => { e.stopPropagation(); onPause(true); }} onPointerUp={(e) => { e.stopPropagation(); onPause(false); }}>
+      <div className="st-poll live"><b>{p.poll.q}</b><div>{p.poll.a.map((a, i) => (
+        <button key={i} onClick={() => vote(i)} className={mine === i ? "mine" : ""}>
+          {show && <i style={{ width: (total ? (counts[i] / total) * 100 : 0) + "%" }} />}<span>{a}</span>{show && <em>{total ? Math.round((counts[i] / total) * 100) : 0}%</em>}
+        </button>))}</div></div>
+    </div>
+  );
+}
+function StoryAsk({ p, me, author, onPause }) {
+  const [t, setT] = useState("");
+  const send = async () => {
+    if (!t.trim()) return;
+    await store.put("messages", newId(), { type: "text", text: `💬 "${p.ask.q}"\n${t.trim()}`, ts: Date.now(), ref: { post: p.id, media: p.media } }, { notify: { ...N(myNameForPartner(), `Answered your question: ${t.trim()}`, "/#chat"), feed: true } });
+    setT(""); toast("Sent to the chat 💬"); onPause(false);
+  };
+  return (
+    <div className="ed-item" style={{ left: p.ask.x * 100 + "%", top: p.ask.y * 100 + "%", transform: `translate(-50%,-50%) rotate(${p.ask.r}deg) scale(${p.ask.s})`, zIndex: 4 }} onPointerDown={(e) => e.stopPropagation()} onPointerUp={(e) => e.stopPropagation()}>
+      <div className="st-ask"><b>{p.ask.q}</b>{p.by === me ? <span>Answers arrive in your chat</span> : <input value={t} onFocus={() => onPause(true)} onChange={(e) => setT(e.target.value)} onKeyDown={(e) => e.key === "Enter" && send()} placeholder="Type your answer…" />}</div>
+    </div>
   );
 }
