@@ -39,7 +39,7 @@ export function TriviaDuel({ s, me, them, P, mv }) {
     setTimeout(() => { setFlash(null); mv((n) => {
       const ok = c === q.c;
       if (ok) n.scores[me]++;
-      n.data.last = { who: me, q: q.q, a: q.a[q.c], ok, pick: q.a[c] };
+      n.data.last = { who: me, q: q.q, a: q.a[q.c], ok, pick: q.a[c] }; n.data.rounds = [...(n.data.rounds || []), n.data.last];
       n.data.i++;
       if (n.data.i >= n.data.qs.length) n.status = "done"; else n.turn = turnOf(n, n.data.i);
     }); }, 900);
@@ -71,7 +71,7 @@ export function KnowMe({ s, me, them, P, mv }) {
     if (step === "self") { n.data.self = k; n.data.step = "guess"; n.turn = guesser; return; }
     const ok = k === d.self;
     if (ok) n.scores[guesser]++;
-    n.data.last = { subject, guesser, q: q.q, a: q.a[d.self], g: q.a[k], ok };
+    n.data.last = { subject, guesser, q: q.q, a: q.a[d.self], g: q.a[k], ok }; n.data.rounds = [...(n.data.rounds || []), n.data.last];
     n.data.i++; n.data.step = "self"; n.data.self = null;
     if (n.data.i >= n.data.qs.length) n.status = "done"; else n.turn = turnOf(n, n.data.i);
   });
@@ -146,7 +146,7 @@ export function EmojiDecode({ s, me, them, P, mv }) {
     const ok = !skip && q.a.some((a) => fuzzy(g, a));
     if (ok) n.scores[me]++;
     if (hint) n.clues[me]--;
-    n.data.last = { who: me, e: q.e, a: q.a[0], ok, g: skip ? "skipped" : g };
+    n.data.last = { who: me, e: q.e, a: q.a[0], ok, g: skip ? "skipped" : g }; n.data.rounds = [...(n.data.rounds || []), n.data.last];
     n.data.i++;
     if (n.data.i >= n.data.qs.length) n.status = "done"; else n.turn = turnOf(n, n.data.i);
   });
@@ -204,7 +204,7 @@ export function NeverHave({ s, me, them, P, mv }) {
     if (actor === answerer) { n.data.ans = v; n.turn = guesser; return; }
     const ok = v === d.ans;
     if (ok) n.scores[guesser]++; else n.scores[answerer]++;
-    n.data.last = { answerer, guesser, st, ans: d.ans, ok };
+    n.data.last = { answerer, guesser, st, ans: d.ans, ok }; n.data.rounds = [...(n.data.rounds || []), n.data.last];
     n.data.i++; n.data.ans = null;
     if (n.data.i >= n.data.qs.length) n.status = "done"; else n.turn = turnOf(n, n.data.i);
   });
@@ -251,7 +251,7 @@ export function Hangman({ s, me, them, P, mv }) {
     const sol = n.data.word.split("").every((x) => n.data.guessed.includes(x));
     if (sol || wr >= 6) {
       if (sol) n.scores[guesser]++; else n.scores[d.setter]++;
-      n.data.log = [...(n.data.log || []), { word: n.data.word, ok: sol }];
+      n.data.log = [...(n.data.log || []), { word: n.data.word, ok: sol, setter: d.setter, guesser, hint: n.data.hint, wrong: wr, guessed: [...n.data.guessed] }];
       n.data.round++;
       if (n.data.round > n.data.max) { n.status = "done"; return; }
       n.data.setter = guesser; n.data.phase = "set"; n.turn = guesser;
@@ -327,7 +327,7 @@ export function SeaBattle({ s, me, them, P, mv }) {
     mv((n) => {
       n.data.shots[me].push(cell);
       const hit = n.data.fleet[them].includes(cell);
-      n.data.last = { by: me, cell, hit };
+      n.data.last = { by: me, cell, hit }; n.data.rounds = [...(n.data.rounds || []), n.data.last];
       if (hit) { n.scores[me]++; if (n.data.fleet[them].every((c) => n.data.shots[me].includes(c))) { n.status = "done"; } }
       else n.turn = them;
     });
@@ -360,7 +360,7 @@ export function RockPaper({ s, me, them, P, mv }) {
     const a = d.first, b = k;
     const win = a === b ? null : (a - b + 3) % 3 === 1 ? first : second;
     if (win) n.scores[win]++;
-    n.data.last = { [first]: a, [second]: b, win };
+    n.data.last = { [first]: a, [second]: b, win }; n.data.rounds = [...(n.data.rounds || []), n.data.last];
     n.data.first = null; n.data.round++;
     if (n.scores[me] >= 3 || n.scores[them] >= 3) n.status = "done"; else n.turn = turnOf(n, n.data.round);
   }); };

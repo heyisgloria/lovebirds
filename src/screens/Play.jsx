@@ -5,6 +5,7 @@ import { GAME_DEFS, DEFS } from "../games/games";
 import { inviteGame, acceptGame, realert, move, awardGame, inGame, DEFS_REF, other, endGame } from "../games/engine";
 import { SECRET_MATCH, WOULD_YOU_RATHER, THIS_OR_THAT, MOST_LIKELY } from "../data/content";
 import { N, myNameForPartner } from "../lib/love";
+import Replay from "../games/Replay";
 
 DEFS_REF.current = DEFS;
 
@@ -18,6 +19,7 @@ export default function Play({ overlay, clearOverlay }) {
 
   const live = games.filter((g) => g.status === "active" || g.status === "invite").sort((a, b) => b.updatedAt - a.updatedAt);
   const done = games.filter((g) => g.status === "done").sort((a, b) => (b.endedAt || 0) - (a.endedAt || 0));
+  const history = games.filter((g) => g.status === "done" || (g.status === "ended" && g.startedAt)).sort((a, b) => (b.endedAt || 0) - (a.endedAt || 0));
   const P = { [me]: my, [partnerId]: partner };
   // The stacked, all-time scoreboard
   const tally = { wins: { [me]: 0, [partnerId]: 0 }, pts: { [me]: 0, [partnerId]: 0 }, ties: 0, played: done.length };
@@ -80,14 +82,14 @@ export default function Play({ overlay, clearOverlay }) {
         ))}
       </div>
 
-      {done.length > 0 && (<>
-        <div className="sec"><h2>Results history</h2></div>
+      {history.length > 0 && (<>
+        <div className="sec"><h2>Results history</h2><span className="tiny muted" style={{ fontWeight: 600 }}>Tap a game to see every answer</span></div>
         <div className="list">
-          {done.slice(0, 15).map((g) => (
+          {history.slice(0, 30).map((g) => (
             <button key={g.id} className="li" onClick={() => setOpen(g.id)}>
               <span style={{ fontSize: 22 }}>{DEFS[g.type]?.e}</span>
               <span className="grow">{DEFS[g.type]?.n}<div className="tiny muted">{timeAgo(g.endedAt)} ago</div></span>
-              <span className="val">{DEFS[g.type]?.coop ? `💞 ${g.scores[me]} matched` : g.winner === "tie" ? "🤝 Tie" : g.winner === me ? "👑 You" : `👑 ${partner?.name}`} · {g.scores[me]}–{g.scores[partnerId]}</span>
+              <span className="val">{g.status === "ended" ? "🛑 Ended early" : DEFS[g.type]?.coop ? `💞 ${g.scores[me]} matched` : g.winner === "tie" ? "🤝 Tie" : g.winner === me ? "👑 You" : `👑 ${partner?.name}`} · {g.scores[me]}–{g.scores[partnerId]}</span>
             </button>
           ))}
         </div>
@@ -174,7 +176,7 @@ function GameSheet({ id, onClose, onRematch }) {
               </div>
             )}
             {s.status === "active" && !partnerHere && <div className="banner" style={{ marginBottom: 12 }}>⏸️ {partner?.name} isn't in the game right now. <button className="btn xs ghost" style={{ marginLeft: "auto" }} onClick={() => { realert(s, def); toast("Alert sent 🔔"); }}>Alert</button></div>}
-            {s.status === "done" ? <Results s={s} def={def} P={P} me={me} them={partnerId} onRematch={() => onRematch(def, s.data?.level !== undefined ? { level: s.data.level } : undefined)} /> : <Comp s={s} me={me} them={partnerId} P={P} mv={mv} />}
+            {s.status === "ended" ? (<div><div className="banner" style={{ marginBottom: 8 }}>🛑 This game was ended early{s.endedBy ? ` by ${s.endedBy === me ? "you" : partner?.name}` : ""}.</div><Replay s={s} me={me} them={partnerId} P={P} /></div>) : s.status === "done" ? <Results s={s} def={def} P={P} me={me} them={partnerId} onRematch={() => onRematch(def, s.data?.level !== undefined ? { level: s.data.level } : undefined)} /> : <Comp s={s} me={me} them={partnerId} P={P} mv={mv} />}
           </>)}
       </>)}
     </Sheet>
@@ -247,8 +249,8 @@ function Results({ s, def, P, me, them, onRematch }) {
       <p className="muted" style={{ fontWeight: 500, margin: "8px 0 4px" }}>{w === me ? "Bow down. You earned it." : w === "tie" ? "Too evenly matched. Rematch to settle it." : `${P[w]?.name} takes the crown this time.`}</p>
       <p className="row" style={{ justifyContent: "center", fontWeight: 600, marginTop: 8 }}><Coin /> +{w === me ? 30 : w === "tie" ? 20 : 15} coins for the baby fund</p>
       <p className="tiny muted" style={{ marginTop: 6, fontWeight: 600 }}>Added to your all-time scoreboard ✓</p>
-      {s.type === "quiz" && <div className="col" style={{ marginTop: 18, textAlign: "left" }}>{s.data.log.map((l, i) => <div key={i} className="card" style={{ padding: 12 }}><div className="tiny muted" style={{ fontWeight: 600 }}>{l.who === me ? "You" : P[l.who]?.name} {l.ok ? "✅" : "❌"}</div><b>{l.q}</b><div className="tiny">Answer: {l.a}{l.g ? ` · said "${l.g}"` : ""}</div></div>)}</div>}
       <button className="btn" style={{ marginTop: 22 }} onClick={onRematch}>{w === me ? "Defend the crown" : "Rematch 😤"}</button>
+      <div style={{ textAlign: "left" }}><Replay s={s} me={me} them={them} P={P} /></div>
     </div>
   );
 }

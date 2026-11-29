@@ -965,3 +965,19 @@ textarea.letter-paper { width: 100%; border: 0; outline: none; min-height: 380px
 
 .danger { background: #EF4444 !important; color: #fff !important; }
 .tb-end { margin-left: 6px; min-width: 30px; height: 30px; border-radius: 99px; background: rgba(0,0,0,.18); color: #fff; font-weight: 700; font-size: 13px; padding: 0 10px; white-space: nowrap; }
+
+/* ---------- Game replay ---------- */
+.replay { text-align: left; }
+.rp-row { background: var(--card); box-shadow: var(--shadow); border-radius: 16px; padding: 12px 14px; margin-bottom: 8px; border-left: 4px solid var(--line); }
+.rp-row.ok { border-left-color: #22C55E; }
+.rp-row.no { border-left-color: #EF4444; }
+.rp-head { display: flex; gap: 8px; align-items: flex-start; }
+.rp-head b { flex: 1; font-size: 14.5px; font-weight: 600; line-height: 1.35; }
+.rp-mark { font-size: 14px; }
+.rp-tag { font-size: 11px; font-weight: 600; color: var(--ink2); background: var(--bg2); padding: 2px 8px; border-radius: 99px; white-space: nowrap; }
+.rp-body { margin-top: 6px; display: flex; flex-direction: column; gap: 4px; }
+.rp-line { display: flex; gap: 10px; font-size: 13.5px; }
+.rp-line span { flex: none; width: 92px; color: var(--ink2); font-weight: 600; font-size: 12.5px; }
+.rp-img { width: 120px; border-radius: 10px; background: #fff; margin-bottom: 4px; }
+.board.small { max-width: 260px; gap: 4px; padding: 6px; }
+.board.small .cell { font-size: 14px; }

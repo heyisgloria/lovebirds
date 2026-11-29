@@ -134,7 +134,7 @@ export function TwoTruths({ s, me, them, P, mv }) {
   const guess = (k) => mv((n) => {
     const ok = k === d.lie;
     if (ok) n.scores[me]++; else n.scores[d.writer]++;
-    n.data.log.push({ ok, g: me, w: d.writer, lie: d.st[d.lie] });
+    n.data.log.push({ ok, g: me, w: d.writer, lie: d.st[d.lie], st: d.st, pick: d.st[k] });
     n.data.round++;
     if (n.data.round > d.max) { n.status = "done"; return; }
     n.data.writer = me; n.data.phase = "write"; n.turn = me;
@@ -211,7 +211,7 @@ function GuessPad({ s, me, mv, P }) {
     n.data.tries++;
     if (ok || n.data.tries >= 3) {
       if (ok) { n.scores[me] += n.data.tries === 1 ? 2 : 1; n.scores[d.drawer] += 1; }
-      n.data.log.push({ ok, g: me, w: d.word, img: d.img });
+      n.data.log.push({ ok, g: me, w: d.word, img: d.img, drawer: d.drawer, tries: n.data.tries });
       n.data.round++;
       if (n.data.round > d.max) { n.status = "done"; return; }
       n.data.drawer = me; n.data.phase = "draw"; n.turn = me; n.data.img = null;
@@ -305,7 +305,7 @@ export function TruthDare({ s, me, them, P, mv }) {
     const done = (chicken) => mv((n) => {
       if (chicken) {
         n.scores[me] = Math.max(0, n.scores[me] - 1);
-        n.data.log.push({ who: me, card: d.card.text, chicken: true });
+        n.data.log.push({ who: me, card: d.card.text, kind: d.card.kind, chicken: true });
         n.data.round++;
         if (n.data.round > d.max) { n.status = "done"; return; }
         n.data.player = them; n.data.phase = "choose"; n.turn = them;
@@ -323,7 +323,7 @@ export function TruthDare({ s, me, them, P, mv }) {
   if (rater !== me) return <WaitCard emoji="⭐" title={`${P[rater]?.name} is rating you…`} text="Hope you went all in 😌" />;
   const rate = (h) => mv((n) => {
     n.scores[d.player] += h;
-    n.data.log.push({ who: d.player, card: d.card.text, resp: d.resp, hearts: h });
+    n.data.log.push({ who: d.player, card: d.card.text, kind: d.card.kind, resp: d.resp, hearts: h });
     n.data.round++;
     if (n.data.round > d.max) { n.status = "done"; return; }
     n.data.player = me; n.data.phase = "choose"; n.turn = me;

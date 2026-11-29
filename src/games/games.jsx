@@ -62,11 +62,11 @@ export function botMove(s, bot) {
       if (d.phase === "answer") { const ok = Math.random() < 0.6; d.guess = ok ? d.q.answer : R(["no idea 😭", "pizza?", "2009", "Paris"]); d.phase = "judge"; s.turn = d.asker; return s; }
       if (d.phase === "judge") { const ok = fuzzy(d.guess, d.q.answer); const ans = other(s, bot); if (ok) s.scores[ans]++; d.log.push({ q: d.q.text, a: d.q.answer, g: d.guess, ok, who: ans }); d.round++; if (d.round > d.max) { s.status = "done"; return s; } d.asker = ans; d.phase = "ask"; d.q = null; s.turn = ans; return s; }
       return null;
-    case "trivia": { const q = TRIVIA[d.qs[d.i]]; const c = Math.random() < 0.6 ? q.c : Math.floor(Math.random() * 4); const ok = c === q.c; if (ok) s.scores[bot]++; d.last = { who: bot, q: q.q, a: q.a[q.c], ok, pick: q.a[c] }; adv(d.qs.length); return s; }
+    case "trivia": { const q = TRIVIA[d.qs[d.i]]; const c = Math.random() < 0.6 ? q.c : Math.floor(Math.random() * 4); const ok = c === q.c; if (ok) s.scores[bot]++; d.last = { who: bot, q: q.q, a: q.a[q.c], ok, pick: q.a[c] }; d.rounds = [...(d.rounds || []), d.last]; adv(d.qs.length); return s; }
     case "knowme": {
       if (d.step === "self") { d.self = Math.floor(Math.random() * 4); d.step = "guess"; s.turn = me; return s; }
       const g = Math.random() < 0.5 ? d.self : Math.floor(Math.random() * 4); const ok = g === d.self; const subject = turnOf(s, d.i); if (ok) s.scores[bot]++;
-      const q = KNOW_ME[d.qs[d.i]]; d.last = { subject, guesser: bot, q: q.q, a: q.a[d.self], g: q.a[g], ok }; d.step = "self"; d.self = null; adv(d.qs.length); return s;
+      const q = KNOW_ME[d.qs[d.i]]; d.last = { subject, guesser: bot, q: q.q, a: q.a[d.self], g: q.a[g], ok }; d.rounds = [...(d.rounds || []), d.last]; d.step = "self"; d.self = null; adv(d.qs.length); return s;
     }
     case "wyr": case "tot": case "likely": {
       const first = turnOf(s, d.i);
@@ -79,9 +79,9 @@ export function botMove(s, bot) {
       const answerer = turnOf(s, d.i);
       if (answerer === bot && d.ans == null) { d.ans = Math.random() < 0.5; s.turn = me; return s; }
       const g = Math.random() < 0.5; const ok = g === d.ans; if (ok) s.scores[bot]++; else s.scores[answerer]++;
-      d.last = { answerer, guesser: bot, st: NEVER_HAVE_I[d.qs[d.i]], ans: d.ans, ok }; d.ans = null; adv(d.qs.length); return s;
+      d.last = { answerer, guesser: bot, st: NEVER_HAVE_I[d.qs[d.i]], ans: d.ans, ok }; d.rounds = [...(d.rounds || []), d.last]; d.ans = null; adv(d.qs.length); return s;
     }
-    case "emoji": { const q = EMOJI_PUZZLES[d.qs[d.i]]; const ok = Math.random() < 0.55; if (ok) s.scores[bot]++; d.last = { who: bot, e: q.e, a: q.a[0], ok, g: ok ? q.a[0] : "no clue 😂" }; adv(d.qs.length); return s; }
+    case "emoji": { const q = EMOJI_PUZZLES[d.qs[d.i]]; const ok = Math.random() < 0.55; if (ok) s.scores[bot]++; d.last = { who: bot, e: q.e, a: q.a[0], ok, g: ok ? q.a[0] : "no clue 😂" }; d.rounds = [...(d.rounds || []), d.last]; adv(d.qs.length); return s; }
     case "match": {
       const first = turnOf(s, d.i);
       if (first === bot && d.firstVote == null) { d.firstVote = Math.random() < 0.6; s.turn = me; return s; }
@@ -89,11 +89,11 @@ export function botMove(s, bot) {
     }
     case "ttl":
       if (d.phase === "write") { d.st = R([["I've been to 5 countries", "I can't swim", "I cried at Up"], ["I hate pineapple on pizza", "I once met a celebrity", "I've never broken a bone"]]); d.lie = Math.floor(Math.random() * 3); d.phase = "guess"; s.turn = me; return s; }
-      if (d.phase === "guess") { const k = Math.random() < 0.45 ? d.lie : Math.floor(Math.random() * 3); const ok = k === d.lie; if (ok) s.scores[bot]++; else s.scores[d.writer]++; d.log.push({ ok, g: bot, w: d.writer, lie: d.st[d.lie] }); d.round++; if (d.round > d.max) { s.status = "done"; return s; } d.writer = bot; d.phase = "write"; s.turn = bot; return s; }
+      if (d.phase === "guess") { const k = Math.random() < 0.45 ? d.lie : Math.floor(Math.random() * 3); const ok = k === d.lie; if (ok) s.scores[bot]++; else s.scores[d.writer]++; d.log.push({ ok, g: bot, w: d.writer, lie: d.st[d.lie], st: d.st, pick: d.st[k] }); d.round++; if (d.round > d.max) { s.status = "done"; return s; } d.writer = bot; d.phase = "write"; s.turn = bot; return s; }
       return null;
     case "draw":
       if (d.phase === "draw") { d.word = R(["heart", "sun", "cat", "house"]); d.img = DEMO_DRAW[d.word]; d.tries = 0; d.phase = "guess"; s.turn = me; return s; }
-      if (d.phase === "guess") { const ok = Math.random() < 0.7; d.tries = ok ? 1 : 3; if (ok) { s.scores[bot] += 2; s.scores[d.drawer] += 1; } d.log.push({ ok, g: bot, w: d.word, img: d.img }); d.round++; if (d.round > d.max) { s.status = "done"; return s; } d.drawer = bot; d.phase = "draw"; s.turn = bot; d.img = null; return s; }
+      if (d.phase === "guess") { const ok = Math.random() < 0.7; d.tries = ok ? 1 : 3; if (ok) { s.scores[bot] += 2; s.scores[d.drawer] += 1; } d.log.push({ ok, g: bot, w: d.word, img: d.img, drawer: d.drawer, tries: d.tries }); d.round++; if (d.round > d.max) { s.status = "done"; return s; } d.drawer = bot; d.phase = "draw"; s.turn = bot; d.img = null; return s; }
       return null;
     case "hangman":
       if (d.phase === "set") { const [w, c] = R(HANGMAN_WORDS); d.word = w; d.hint = c; d.guessed = []; d.phase = "guess"; s.turn = me; return s; }
@@ -102,7 +102,7 @@ export function botMove(s, bot) {
         const l = Math.random() < 0.5 ? (d.word.split("").find((x) => !d.guessed.includes(x)) || pool[0]) : pool[0];
         d.guessed.push(l);
         const wr = d.guessed.filter((x) => !d.word.includes(x)).length, sol = d.word.split("").every((x) => d.guessed.includes(x));
-        if (sol || wr >= 6) { if (sol) s.scores[bot]++; else s.scores[d.setter]++; d.log = [...(d.log || []), { word: d.word, ok: sol }]; d.round++; if (d.round > d.max) { s.status = "done"; return s; } d.setter = bot; d.phase = "set"; s.turn = bot; }
+        if (sol || wr >= 6) { if (sol) s.scores[bot]++; else s.scores[d.setter]++; d.log = [...(d.log || []), { word: d.word, ok: sol, setter: d.setter, guesser: bot, hint: d.hint, wrong: wr, guessed: [...d.guessed] }]; d.round++; if (d.round > d.max) { s.status = "done"; return s; } d.setter = bot; d.phase = "set"; s.turn = bot; }
         return s;
       }
       return null;
@@ -125,7 +125,7 @@ export function botMove(s, bot) {
     }
     case "sea": {
       const free = Array.from({ length: 36 }, (_, i) => i).filter((i) => !d.shots[bot].includes(i));
-      const cell = R(free); d.shots[bot].push(cell); const hit = d.fleet[me].includes(cell); d.last = { by: bot, cell, hit };
+      const cell = R(free); d.shots[bot].push(cell); const hit = d.fleet[me].includes(cell); d.last = { by: bot, cell, hit }; d.rounds = [...(d.rounds || []), d.last];
       if (hit) { s.scores[bot]++; if (d.fleet[me].every((c) => d.shots[bot].includes(c))) s.status = "done"; } else s.turn = me; return s;
     }
     case "memory": {
@@ -139,7 +139,7 @@ export function botMove(s, bot) {
       const first = turnOf(s, d.round);
       if (first === bot && d.first == null) { d.first = Math.floor(Math.random() * 3); s.turn = me; return s; }
       const a = d.first, b = Math.floor(Math.random() * 3); const win = a === b ? null : (a - b + 3) % 3 === 1 ? first : bot;
-      if (win) s.scores[win]++; d.last = { [first]: a, [bot]: b, win }; d.first = null; d.round++;
+      if (win) s.scores[win]++; d.last = { [first]: a, [bot]: b, win }; d.rounds = [...(d.rounds || []), d.last]; d.first = null; d.round++;
       if (s.scores[me] >= 3 || s.scores[bot] >= 3) s.status = "done"; else s.turn = turnOf(s, d.round); return s;
     }
     case "tod":
