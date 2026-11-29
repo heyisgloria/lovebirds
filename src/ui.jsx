@@ -39,6 +39,7 @@ export function Logo({ size = 64, animated = false }) {
 /* ---------------- Icons ---------------- */
 const P = {
   home: <><path d="M3.5 10.5 12 3.8l8.5 6.7V19a1.5 1.5 0 0 1-1.5 1.5h-4v-6h-6v6H5A1.5 1.5 0 0 1 3.5 19z" /></>,
+  life: <><path d="M3 20.5h18M5 20.5V9.5l7-5.5 7 5.5v11" /><path d="M12 17s-3-1.8-3-3.9a1.7 1.7 0 0 1 3-1.1 1.7 1.7 0 0 1 3 1.1c0 2.1-3 3.9-3 3.9z" /></>,
   chat: <><path d="M20.5 12c0 4.4-3.8 8-8.5 8-1.3 0-2.6-.3-3.7-.8L4 20.5l1.2-3.6A7.7 7.7 0 0 1 3.5 12c0-4.4 3.8-8 8.5-8s8.5 3.6 8.5 8z" /></>,
   play: <><rect x="2.8" y="7" width="18.4" height="11" rx="5.5" /><path d="M7.5 10.5v4M5.5 12.5h4" /><circle cx="15.5" cy="11.5" r=".6" fill="currentColor" /><circle cx="17.5" cy="13.7" r=".6" fill="currentColor" /></>,
   baby: <><circle cx="12" cy="11.5" r="7.5" /><path d="M9.3 13.8c.7.8 1.6 1.2 2.7 1.2s2-.4 2.7-1.2" /><circle cx="9.3" cy="10.6" r=".7" fill="currentColor" /><circle cx="14.7" cy="10.6" r=".7" fill="currentColor" /><path d="M11 4.2c.2-1 1.5-1.4 2.2-.6" /></>,

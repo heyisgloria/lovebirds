@@ -8,11 +8,13 @@ import Chat from "./screens/Chat";
 import Play from "./screens/Play";
 import Nursery from "./screens/Nursery";
 import Us from "./screens/Us";
+import Life from "./screens/Life";
 import { installDemo } from "./lib/demo";
 import { DEFS } from "./games/games";
 
 const TABS = [
   { k: "home", l: "Home", i: "home" },
+  { k: "life", l: "Life", i: "life" },
   { k: "chat", l: "Chat", i: "chat" },
   { k: "play", l: "Play", i: "play" },
   { k: "baby", l: "Baby", i: "baby" },
@@ -66,7 +68,7 @@ export default function App() {
   if (!session || !my.name) return <Shell><Onboarding /></Shell>;
 
   const idx = TABS.findIndex((t) => t.k === tab);
-  const Screen = { home: Home, chat: Chat, play: Play, baby: Nursery, us: Us }[tab] || Home;
+  const Screen = { home: Home, life: Life, chat: Chat, play: Play, baby: Nursery, us: Us }[tab] || Home;
   const waiting = games.filter((g) => g.id !== store.openGame).sort((a, b) => b.updatedAt - a.updatedAt)[0];
   const banner = paired && waiting && <TurnBanner g={waiting} />;
   return (

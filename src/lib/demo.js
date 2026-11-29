@@ -84,6 +84,7 @@ function seed(st, bf, me) {
   put("games", "gdemo2", { type: "row", status: "invite", invitedBy: bf, invitedAt: now - 60e3, players: [bf, me], starter: bf, scores: { [bf]: 0, [me]: 0 }, clues: {}, turn: me, ts: now - 2 * H, data: { board, last: 31 }, v: 3 });
   put("presence", bf, { game: "gdemo2", t: now });
   st.seen = { [bf]: now - 4 * 60e3, [me]: now };
+  put("sim", "av_" + bf, { skin: "#8A5A3B", hair: "#1A1210", style: "fade", top: "shirt", bottom: "jeans", shoes: "#FFFFFF", lips: "#7A3E3E" });
   // baby is left for her to create (the fun part)
 }
 
@@ -117,6 +118,7 @@ function bot(col, doc, bf, me, opts) {
     });
   }
   if (col === "games") playBot(doc.id, bf);
+  if (col === "sim") simBot(doc, bf, me);
   if (col === "baby" && doc.turn?.feed === bf && !opts?.merge) return;
 }
 
@@ -142,4 +144,30 @@ function playBot(id, bf) {
     if (next.status === "active" && next.turn === bf) playBot(id, bf);
     else if (next.status === "active" && next.type === "tod" && next.data.player === bf && next.data.phase !== "rate") playBot(id, bf);
   }, 1500 + Math.random() * 1200);
+}
+
+function simBot(doc, bf, me) {
+  const later = (ms, fn) => setTimeout(fn, ms);
+  const put = (id, patch) => { const cur = store.docs.sim?.[id] || {}; const merge = (a, b) => { const o = { ...a }; for (const k in b) o[k] = b[k] && typeof b[k] === "object" && !Array.isArray(b[k]) && a?.[k] && typeof a[k] === "object" ? merge(a[k], b[k]) : b[k]; return o; }; store.botPut("sim", id, merge(cur, patch)); };
+  const w = store.docs.sim?.world || {};
+  if (doc.id === "pos_" + me && doc.place) {
+    const mine = store.docs.sim?.["pos_" + bf] || {};
+    if (mine.place !== doc.place || Math.abs((mine.x || 0) - (doc.x ?? 50)) > 25) later(1800, () => put("pos_" + bf, { place: doc.place, x: Math.min(90, (doc.x ?? 45) + 14), y: doc.y ?? 80, pose: "walk", face: -1, t: Date.now() }));
+    later(3200, () => put("pos_" + bf, { pose: "stand", t: Date.now() }));
+  }
+  if (doc.id === "world" && w.proposal && w.proposal.by === me) later(2500, () => {
+    const prices = { studio: 250, bungalow: 450, duplex: 1200, villa: 2500 };
+    store.botPut("coins", "bothouse" + Date.now(), { by: bf, amt: -prices[w.proposal.house], why: "Bought our house 🔑", ts: Date.now() });
+    put("world", { house: w.proposal.house, proposal: null, movedIn: Date.now() });
+  });
+  if (doc.id === "world" && w.cook?.status === "cooking" && w.cook.turn === bf) later(2200, () => {
+    const steps = { jollof: 6, pancakes: 5, pasta: 5, dodo: 4 }[w.cook.recipe] || 5;
+    put("world", { cook: { step: w.cook.step + 1, turn: me, status: w.cook.step + 1 >= steps ? "ready" : "cooking" } });
+  });
+  if (doc.id === "world" && w.moment && w.moment.by === me && !doc.__bot) later(2500, () => store.botPut("messages", "m" + uid(), { by: bf, type: "text", text: w.moment.type === "kiss" ? "😘😘" : "come here 🤗", ts: Date.now(), sim: true }));
+  const o = store.docs.sim?.outing;
+  if (doc.id === "outing" && o) {
+    if (o.stage === "invite" && o.by === me) later(2000, () => put("outing", { stage: "dress", ready: { [me]: false, [bf]: false }, stageAt: Date.now(), ts: Date.now() }));
+    if ((o.stage === "dress" || o.stage === "arriving" || o.stage === "ridehome") && !o.ready?.[bf]) later(2600, () => put("outing", { ready: { [bf]: true }, ts: Date.now() }));
+  }
 }
