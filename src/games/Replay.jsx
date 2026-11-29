@@ -15,7 +15,8 @@ export default function Replay({ s, me, them, P }) {
   const d = s.data || {};
   const nm = (u) => (u === me ? "You" : P[them]?.name || "Them");
   const pos = (u) => (u === me ? "Your" : `${P[them]?.name || "Their"}'s`);
-  const rounds = d.rounds || [];
+  const legacy = !d.rounds && d.last && typeof d.last === "object" && !Array.isArray(d.last) && ["trivia", "knowme", "emoji", "never"].includes(s.type);
+  const rounds = d.rounds || (legacy ? [d.last] : []);
   let body = null;
   switch (s.type) {
     case "quiz":
@@ -124,6 +125,7 @@ export default function Replay({ s, me, them, P }) {
   return (
     <div className="replay">
       <div className="eyebrow" style={{ margin: "18px 0 10px" }}>Round by round</div>
+      {legacy && <p className="tiny muted" style={{ marginBottom: 8 }}>This game was played before full history existed, so only the last round was saved. New games keep every answer.</p>}
       {empty ? <p className="tiny muted">This game was played before round-by-round history existed, so only the final score was saved. New games keep every answer.</p> : body}
     </div>
   );
