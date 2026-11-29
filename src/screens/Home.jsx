@@ -2,14 +2,24 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import { store, useMe, useList, useCol, todayKey, dayNumber, clockIn, hourIn, sundayKey, isSunday, timeAgo } from "../lib/store";
 import { Icon, Avatar, Coin, Logo, Sheet, toast, burst, haptic } from "../ui";
 import { useCoins, useStreak, earn, myNameForPartner, N, markActive, pushState, enablePush } from "../lib/love";
-import { DAILY_QUESTIONS, MISSIONS, MOODS, STATUSES } from "../data/content";
+import { DAILY_QUESTIONS, STATUSES } from "../data/content";
 import { useStories, StoryViewer, Composer } from "./Stories";
 import { BabySVG, moodOf, statValue, STATS } from "../Baby";
 import { nav } from "../App";
 import Settings from "./Settings";
 import { PushCard } from "./Onboarding";
+import { BellButton } from "./Feed";
 
 const SPICE = ["Sweet", "Deep", "Flirty", "Spicy 🌶️"];
+
+export function presence(seenTs) {
+  if (!seenTs) return { on: false, text: "Not active yet" };
+  const d = Date.now() - seenTs;
+  if (d < 150e3) return { on: true, text: "Active now" };
+  if (d < 3600e3) return { on: false, text: `Active ${Math.round(d / 60e3)}m ago` };
+  if (d < 86400e3) return { on: false, text: `Active ${Math.round(d / 3600e3)}h ago` };
+  return { on: false, text: `Active ${Math.round(d / 86400e3)}d ago` };
+}
 
 export default function Home() {
   const { me, partnerId, my, partner, seen } = useMe();
@@ -26,77 +36,59 @@ export default function Home() {
   const mine = stories.filter((s) => s.by === me);
   const theirs = stories.filter((s) => s.by === partnerId);
   const theirsUnseen = theirs.some((s) => !s.seenBy?.[me]);
-  const online = seen?.[partnerId] && Date.now() - seen[partnerId] < 120e3;
+  const pr = presence(seen?.[partnerId]);
   const hr = new Date().getHours();
   const greet = hr < 5 ? "Up late" : hr < 12 ? "Good morning" : hr < 17 ? "Good afternoon" : "Good evening";
 
   return (
     <div className="screen fade-in">
-      <div className="home-top">
-        <div className="brand"><Logo size={34} /> Lovebirds</div>
-        <div className="row" style={{ gap: 8 }}>
-          <button className="coins-pill" onClick={() => nav.go("baby")}><Coin size={22} />{total}</button>
-          <button onClick={() => setSettings(true)} aria-label="Settings"><Avatar p={my} size={38} ring /></button>
-        </div>
+      <div className="topbar">
+        <button onClick={() => setSettings(true)} aria-label="Settings"><Avatar p={my} size={34} /></button>
+        <button className="presence" onClick={() => nav.go("chat")}>
+          <Avatar p={partner} size={26} online={pr.on} />
+          <span className="pr-name">{partner?.name}</span>
+          <span className={"pr-text" + (pr.on ? " on" : "")}>{pr.on ? "Active now" : pr.text.replace("Active ", "")}</span>
+        </button>
+        <div className="grow" />
+        <span className="mini-pill" title="Day streak"><Icon name="flame" size={14} fill="#FF7A45" stroke={0} />{streak}</span>
+        <button className="mini-pill" onClick={() => nav.go("baby")}><Coin size={14} />{total}</button>
+        <BellButton />
       </div>
 
-      <div className="lg-head" style={{ paddingTop: 0 }}>
-        <div className="lg-sub">{greet}, {my.name}</div>
-        <h1>Today with <em className="serif-i">{my.calls}</em></h1>
-      </div>
-
-      {/* Duo */}
-      <div className="card duo">
-        <div className="duo-side">
-          <Avatar p={my} size={58} />
-          <div className="duo-name">You</div>
-          <div className="duo-time">{clockIn(my.tz)}</div>
-          <button className="duo-status" onClick={() => setStatusOpen(true)}>{my.status || "＋ Set status"}</button>
-        </div>
-        <div className="duo-mid">
-          <div className="streak"><Icon name="flame" size={22} fill="#FF7A45" stroke={0} />{streak}</div>
-          <small className="tiny muted" style={{ fontWeight: 700, letterSpacing: ".06em", textTransform: "uppercase", fontSize: 10 }}>day streak</small>
-          <svg className="thread" viewBox="0 0 56 18"><path d="M2 9c8-10 14 10 26 0s18 10 26 0" fill="none" stroke="var(--accent)" strokeWidth="2" strokeLinecap="round" strokeDasharray="3 4" /></svg>
-        </div>
-        <div className="duo-side">
-          <Avatar p={partner} size={58} online={!!online} />
-          <div className="duo-name">{my.calls}</div>
-          <div className="duo-time">{clockIn(partner?.tz)} {hourIn(partner?.tz) >= 22 || hourIn(partner?.tz) < 6 ? "🌙" : "☀️"}</div>
-          <div className="duo-status">{partner?.status || (online ? "🟢 Here now" : seen?.[partnerId] ? `Seen ${timeAgo(seen[partnerId])} ago` : "💭")}</div>
-        </div>
-      </div>
-
-      <PushCard ps={pushState()} compact />
-      <GettingStarted onStory={() => setComposer({})} />
-
-      {/* Stories */}
-      <div className="sec"><h2>Your days</h2><button className="link" onClick={() => nav.go("us", "memories")}>Memories</button></div>
-      <div className="stories">
+      {/* Stories, Instagram style */}
+      <div className="stories big">
         <button className="story-b" onClick={() => (mine.length ? setViewer({ list: mine, i: 0 }) : setComposer({}))}>
           <div className={"story-ring" + (mine.length ? " seen" : " add")}>
-            <div>{mine.length ? <img src={mine[mine.length - 1].media} alt="" /> : <Icon name="camera" size={26} style={{ color: "var(--accent)" }} />}</div>
+            <div>{mine.length ? <StoryThumb p={mine[mine.length - 1]} /> : <Avatar p={my} size={70} />}</div>
             <span className="plus" onClick={(e) => { e.stopPropagation(); setComposer({}); }}><Icon name="plus" size={14} stroke={3} /></span>
           </div>
-          <span>Your POV</span>
+          <span>Your story</span>
         </button>
         {theirs.length > 0 ? (
           <button className="story-b" onClick={() => setViewer({ list: theirs, i: Math.max(0, theirs.findIndex((s) => !s.seenBy?.[me])) })}>
-            <div className={"story-ring" + (theirsUnseen ? "" : " seen")}><div><img src={theirs[theirs.length - 1].media} alt="" /></div>{theirs.length > 1 && <span className="story-count">{theirs.length}</span>}</div>
-            <span>{my.calls}</span>
+            <div className={"story-ring" + (theirsUnseen ? " glow" : " seen")}><div><StoryThumb p={theirs[theirs.length - 1]} /></div>{theirs.length > 1 && <span className="story-count">{theirs.length}</span>}</div>
+            <span>{partner?.name}</span>
           </button>
         ) : (
-          <div className="story-b" style={{ opacity: .6 }}>
-            <div className="story-ring seen"><div><Avatar p={partner} size={58} /></div></div>
-            <span>No posts yet</span>
+          <div className="story-b" style={{ opacity: .55 }}>
+            <div className="story-ring seen"><div><Avatar p={partner} size={70} /></div></div>
+            <span>{partner?.name}</span>
           </div>
         )}
         <PastDays onOpen={(list) => setViewer({ list, i: 0 })} />
       </div>
 
+      <div className="lg-head" style={{ paddingTop: 10 }}>
+        <div className="lg-sub">{greet}, {my.name}</div>
+        <h1>Today with <em>{partner?.name}</em></h1>
+        <button className="status-chip" onClick={() => setStatusOpen(true)}>{my.status ? `Your status: ${my.status}` : "＋ Set your status"}{partner?.status ? ` · ${partner.name}: ${partner.status}` : ""}</button>
+      </div>
+
+      <PushCard ps={pushState()} compact />
+      <GettingStarted onStory={() => setComposer({})} />
+
       <DailyQuestion />
       <SundayCard />
-      <Mission onPhoto={(prompt) => setComposer({ prompt })} />
-      <Moods />
 
       <div className="sec"><h2>Feel close</h2></div>
       <div className="tap-zone">
@@ -104,9 +96,7 @@ export default function Home() {
         <HoldHands />
       </div>
 
-      <Countdown />
       <BabyMini />
-      <TurnsWaiting />
 
       {viewer && <StoryViewer posts={viewer.list} start={viewer.i} onClose={() => setViewer(null)} />}
       {composer && <Composer prompt={composer.prompt} onClose={() => setComposer(null)} />}
@@ -114,6 +104,11 @@ export default function Home() {
       <StatusSheet open={statusOpen} onClose={() => setStatusOpen(false)} />
     </div>
   );
+}
+
+export function StoryThumb({ p }) {
+  if (p.media) return <img src={p.media} alt="" />;
+  return <div className="story-text-thumb" style={{ background: p.bg || "var(--accent)" }}>{(p.text || "").slice(0, 24)}</div>;
 }
 
 function PastDays({ onOpen }) {
@@ -125,7 +120,7 @@ function PastDays({ onOpen }) {
   }, [posts]);
   return groups.map(([k, list]) => (
     <button key={k} className="story-b" onClick={() => onOpen(list)}>
-      <div className="story-ring seen"><div><img src={list[list.length - 1].media} alt="" /></div></div>
+      <div className="story-ring seen"><div><StoryThumb p={list[list.length - 1]} /></div></div>
       <span>{new Date(k + "T12:00").toLocaleDateString([], { weekday: "short", day: "numeric" })}</span>
     </button>
   ));
@@ -213,70 +208,6 @@ function SundayCard() {
   );
 }
 
-function Mission({ onPhoto }) {
-  const { me, partnerId, my } = useMe();
-  const done = useCol("missions");
-  const day = todayKey();
-  const m = MISSIONS[(dayNumber(day) * 5) % MISSIONS.length];
-  const mine = done[`${day}_${me}`], theirs = done[`${day}_${partnerId}`];
-  const complete = async () => {
-    if (m.startsWith("📸") || m.includes("photo") || m.includes("selfie") || m.includes("Snap") || m.includes("Show them") || m.includes("Post")) return onPhoto(m.slice(2).trim());
-    await store.put("missions", `${day}_${me}`, { day, ts: Date.now() }, { notify: N(`🎯 ${myNameForPartner()} finished today's mission`, m) });
-    earn(`mission_${day}_${me}`, 8, "Mission complete");
-    markActive();
-  };
-  useEffect(() => {
-    // auto-complete photo missions once a post exists today
-    if (mine) return;
-    const posted = Object.values(store.docs.posts || {}).some((p) => p.by === me && p.prompt && todayKey(new Date(p.ts)) === day);
-    if (posted) { store.put("missions", `${day}_${me}`, { day, ts: Date.now() }); earn(`mission_${day}_${me}`, 8, "Mission complete"); }
-  });
-  return (
-    <div className="card" style={{ marginTop: 14 }}>
-      <div className="row">
-        <div className="eyebrow grow">🎯 Today's mission</div>
-        <span className="pill gold"><Coin size={13} /> 8</span>
-      </div>
-      <p style={{ fontWeight: 700, fontSize: 18, margin: "10px 0 14px", lineHeight: 1.3 }}>{m}</p>
-      <div className="row">
-        <span className={"pill" + (mine ? "" : " ink")}>{mine ? "✓ You did it" : "You: not yet"}</span>
-        <span className={"pill" + (theirs ? "" : " ink")}>{theirs ? `✓ ${my.calls}` : `${my.calls}: not yet`}</span>
-        <div className="grow" />
-        {!mine && <button className="btn sm" onClick={complete}>Do it</button>}
-      </div>
-    </div>
-  );
-}
-
-function Moods() {
-  const { me, partnerId, my } = useMe();
-  const moods = useCol("moods");
-  const day = todayKey();
-  const mine = moods[`${day}_${me}`], theirs = moods[`${day}_${partnerId}`];
-  const tm = MOODS.find((m) => m.k === theirs?.k);
-  const set = async (m) => {
-    haptic();
-    await store.put("moods", `${day}_${me}`, { day, k: m.k, ts: Date.now() }, { notify: N(`${m.e} ${myNameForPartner()} is feeling ${m.l.toLowerCase()}`, m.k === "miss" ? "Go show them some love 💞" : m.k === "low" ? "Maybe send a hug? 🤗" : "Tap to see their day", "/#home") });
-    earn(`mood_${day}_${me}`, 3, "Shared your mood", true);
-    markActive();
-  };
-  return (
-    <div className="card" style={{ marginTop: 14 }}>
-      <div className="row">
-        <div className="eyebrow grow">🎨 How's your heart today?</div>
-        {tm && <span className="pill" style={{ background: tm.c + "33", color: "var(--ink)" }}>{my.calls}: {tm.e} {tm.l}</span>}
-      </div>
-      <div className="mood-row" style={{ marginTop: 10 }}>
-        {MOODS.map((m) => (
-          <button key={m.k} className={"mood-b" + (mine?.k === m.k ? " on" : "")} onClick={() => set(m)}>
-            <span className="m" style={{ background: m.c + "40" }}>{m.e}</span>{m.l}
-          </button>
-        ))}
-      </div>
-    </div>
-  );
-}
-
 function ThinkingOfYou() {
   const { me, partnerId } = useMe();
   const taps = useList("taps");
@@ -330,7 +261,7 @@ function HoldHands() {
   );
 }
 
-function Countdown() {
+export function Countdown() {
   const meta = useCol("meta").main || {};
   const [open, setOpen] = useState(false);
   const [d, setD] = useState(meta.visit || "");
@@ -381,19 +312,6 @@ function BabyMini() {
         <div className="tiny muted" style={{ marginBottom: 8 }}>{mood === "happy" ? "is so happy 🥰" : mood === "sleep" ? "is sleeping 💤" : mood === "cry" ? "is crying! 😭" : `needs ${STATS[low[0]].label.toLowerCase()} ${STATS[low[0]].icon}`}{myTurn ? " · your turn to feed" : ""}</div>
         <div className="bar"><i style={{ width: low[1] + "%", background: STATS[low[0]].color }} /></div>
       </div>
-      <Icon name="right" />
-    </button>
-  );
-}
-
-function TurnsWaiting() {
-  const { me } = useMe();
-  const games = useList("games", (g) => g.status === "active" && g.turn === me);
-  if (!games.length) return null;
-  return (
-    <button className="card your-turn" style={{ marginTop: 14, width: "100%", textAlign: "left", display: "flex", gap: 12, alignItems: "center" }} onClick={() => nav.go("play")}>
-      <div style={{ fontSize: 34 }}>🎮</div>
-      <div className="grow"><b>It's your turn!</b><div className="tiny muted">{games.length} game{games.length > 1 ? "s" : ""} waiting for you</div></div>
       <Icon name="right" />
     </button>
   );

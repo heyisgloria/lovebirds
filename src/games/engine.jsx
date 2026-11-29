@@ -29,9 +29,9 @@ export const other = (s, uid) => s.players.find((p) => p !== uid);
 export function newSession(def, me, partner, opts = {}) {
   const id = "g" + newId();
   return {
-    id, type: def.k, status: "active", players: [me, partner], starter: me,
+    id, type: def.k, status: "invite", invitedBy: me, invitedAt: Date.now(), players: [me, partner], starter: me,
     scores: { [me]: 0, [partner]: 0 }, clues: { [me]: def.clues ?? 3, [partner]: def.clues ?? 3 },
-    ts: Date.now(), ...def.init(me, partner, id, opts),
+    ts: Date.now(), ...def.init(me, partner, id, opts), turn: partner,
   };
 }
 
@@ -44,28 +44,44 @@ export function finalize(s) {
   return s;
 }
 
-export async function startGame(def, me, partner, opts) {
+/** Is this player looking at this game right now? */
+export function inGame(uid, gameId) {
+  const p = store.docs.presence?.[uid];
+  return !!p && p.game === gameId && Date.now() - (p.t || 0) < 25000;
+}
+
+/** Create a game and alert the partner to come online. */
+export async function inviteGame(def, me, partner, opts) {
   const s = newSession(def, me, partner, opts);
-  await store.put("games", s.id, s, { ifVersion: 0, notify: N(`🎮 ${myNameForPartner()} started ${def.n}`, def.invite || "Come play! Loser buys the next date 😏", "/#play") });
+  await store.put("games", s.id, s, { ifVersion: 0, notify: { ...N(`🎮 ${myNameForPartner()} wants to play ${def.n}!`, "Come online now 👀 They're waiting in the game.", `/#play/${s.id}`), sticky: true, vibrate: [200, 100, 200, 100, 400] } });
   markActive();
   return s.id;
 }
+export async function realert(s, def) {
+  await store.notify({ ...N(`🔔 ${myNameForPartner()} is still waiting`, `Come play ${def.n} now!`, `/#play/${s.id}`), sticky: true, vibrate: [200, 100, 200, 100, 400] });
+}
+export async function acceptGame(s) {
+  const def = DEFS_REF.current[s.type];
+  await move(s, (n) => { n.status = "active"; n.turn = n.starter; n.startedAt = Date.now(); }, DEFS_REF.current);
+}
+export const DEFS_REF = { current: {} };
 
-/** Apply a move. mutate(next) edits the session clone; returns nothing. */
+/** Apply a move. mutate(next) edits the session clone. */
 export async function move(s, mutate, defs) {
   const me = store.session.uid;
   const next = clone(s);
   mutate(next);
   finalize(next);
   const def = defs[s.type];
+  const them = other(s, me);
+  const here = inGame(them, s.id);
   let notify;
   if (next.status === "done" && s.status !== "done") {
-    const pn = store.docs.profiles?.[other(s, me)];
-    notify = N(next.winner === "tie" ? `🤝 ${def.n}: it's a tie!` : next.winner === me ? `👑 ${myNameForPartner()} won ${def.n}` : `👑 You won ${def.n}!`, next.winner === me ? "Demand a rematch 😤" : next.winner === "tie" ? "Rematch to settle it?" : `Long live ${pn?.crown || "the champ"} ${pn?.name || ""}`, "/#play");
-  } else if (next.turn && next.turn !== me && next.turn !== s.turn) {
-    notify = N(`🎯 Your turn in ${def.n}`, `${myNameForPartner()} just played. Your move!`, "/#play");
-  } else if (!next.turn && def.simultaneous && JSON.stringify(next.data?.done || {}) !== JSON.stringify(s.data?.done || {})) {
-    notify = N(`🎯 ${myNameForPartner()} finished ${def.n}`, "Your turn to play, then see the results!", "/#play");
+    notify = N(next.winner === "tie" ? `🤝 ${def.n}: it's a tie!` : next.winner === me ? `👑 ${myNameForPartner()} won ${def.n}` : `👑 You won ${def.n}!`, next.winner === me ? "Demand a rematch 😤" : next.winner === "tie" ? "Rematch to settle it?" : "All hail the champ 👑", "/#play");
+  } else if (s.status === "invite" && next.status === "active") {
+    notify = N(`✅ ${myNameForPartner()} joined ${def.n}`, "The game has started. Your move!", `/#play/${s.id}`);
+  } else if (!here && next.turn && next.turn !== me && next.turn !== s.turn) {
+    notify = N(`🎯 Your turn in ${def.n}`, `${myNameForPartner()} just played. Your move!`, `/#play/${s.id}`);
   }
   try {
     await store.put("games", s.id, next, { ifVersion: s.v || 0, notify });

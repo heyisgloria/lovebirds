@@ -3,6 +3,7 @@ import { store, useMe, useList, compressImage, uid as newId, todayKey } from "..
 import { Icon, Avatar, Sheet, toast, burst, haptic, Portal } from "../ui";
 import { myNameForPartner, N, markActive, earn } from "../lib/love";
 import { saveMedia } from "./Stories";
+import { presence } from "./Home";
 
 const STICKERS = {
   Love: ["🥰", "😘", "💞", "🫶", "💌", "💋", "🌹", "😍", "🥺", "🤗", "💍", "❤️‍🔥"],
@@ -22,7 +23,8 @@ export default function Chat() {
   const [reply, setReply] = useState(null);
   const [viewImg, setViewImg] = useState(null);
   const body = useRef(), fileRef = useRef(), taRef = useRef();
-  const online = seen?.[partnerId] && Date.now() - seen[partnerId] < 120e3;
+  const pr = presence(seen?.[partnerId]);
+  const online = pr.on;
 
   useEffect(() => { store.fast++; return () => { store.fast = Math.max(0, store.fast - 1); }; }, []);
   useEffect(() => { body.current?.scrollTo({ top: body.current.scrollHeight, behavior: msgs.length > 30 ? "auto" : "smooth" }); }, [msgs.length]);
@@ -36,7 +38,7 @@ export default function Chat() {
     const id = newId();
     const full = { ...doc, ts: Date.now(), ...(reply ? { replyTo: { id: reply.id, text: reply.text || (reply.type === "image" ? "📷 Photo" : reply.type === "voice" ? "🎙️ Voice note" : reply.sticker), by: reply.by } } : {}) };
     setReply(null);
-    await store.put("messages", id, full, { notify: N(myNameForPartner(), preview, "/#chat") });
+    await store.put("messages", id, full, { notify: { ...N(myNameForPartner(), preview, "/#chat"), feed: false } });
     markActive();
     const n = Object.keys(store.docs.coins || {}).filter((k) => k.startsWith(`chat_${todayKey()}_${me}`)).length;
     if (n < 5) earn(`chat_${todayKey()}_${me}_${n}`, 1, "Chatting", true);
@@ -87,7 +89,7 @@ export default function Chat() {
   const react = async (m, e) => {
     setMenu(null);
     const cur = m.reactions?.[me];
-    await store.put("messages", m.id, { reactions: { [me]: cur === e ? null : e } }, { merge: true, notify: m.by !== me && cur !== e ? N(myNameForPartner(), `Reacted ${e} to "${(m.text || "your message").slice(0, 40)}"`, "/#chat") : undefined });
+    await store.put("messages", m.id, { reactions: { [me]: cur === e ? null : e } }, { merge: true, notify: m.by !== me && cur !== e ? { ...N(myNameForPartner(), `Reacted ${e} to "${(m.text || "your message").slice(0, 40)}"`, "/#chat"), feed: false } : undefined });
     if (e === "❤️" && cur !== e) burst("hearts");
   };
 
@@ -110,8 +112,8 @@ export default function Chat() {
       <div className="chat-head">
         <Avatar p={partner} size={42} online={!!online} />
         <div className="grow">
-          <h3>{my.calls} {partner?.emoji}</h3>
-          <p>{online ? "Here right now" : partner?.status || "Your favourite person"}</p>
+          <h3>{partner?.name}</h3>
+          <p className={online ? "pr-on" : ""}>{pr.text}{partner?.status ? ` · ${partner.status}` : ""}</p>
         </div>
         <button className="icon-btn soft" onClick={() => { store.notify(N(`📞 ${myNameForPartner()} wants to call`, "Pick up your phone, they miss your voice 🥺", "/#chat")); toast("Call request sent", "📞"); }} aria-label="Ask for a call" style={{ width: 40, height: 40 }}>📞</button>
       </div>

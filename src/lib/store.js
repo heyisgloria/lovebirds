@@ -187,7 +187,11 @@ export function useMe() {
   const users = s.session?.users || [];
   const partnerId = users.find((u) => u !== me);
   const profiles = s.docs.profiles || {};
-  return { me, partnerId, my: profiles[me] || {}, partner: profiles[partnerId] || null, session: s.session, seen: s.seen };
+  const my = profiles[me] || {};
+  const pp = profiles[partnerId];
+  // On my phone, my partner always shows up as the name *I* chose for them, never their own full name.
+  const partner = pp ? { ...pp, realName: pp.name, name: my.calls || pp.name } : null;
+  return { me, partnerId, my, partner, session: s.session, seen: s.seen };
 }
 
 export function deepMerge(a, b) {

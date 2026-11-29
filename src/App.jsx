@@ -9,6 +9,7 @@ import Play from "./screens/Play";
 import Nursery from "./screens/Nursery";
 import Us from "./screens/Us";
 import { installDemo } from "./lib/demo";
+import { DEFS } from "./games/games";
 
 const TABS = [
   { k: "home", l: "Home", i: "home" },
@@ -59,15 +60,18 @@ export default function App() {
     const lastRead = my.readAt || 0;
     return msgs.filter((m) => m.by !== me && m.ts > lastRead).length;
   }, [msgs, my.readAt, me]);
-  const games = useList("games", (g) => g.status === "active" && g.turn === me);
+  const games = useList("games", (g) => (g.status === "active" && g.turn === me) || (g.status === "invite" && g.invitedBy !== me && Date.now() - (g.invitedAt || 0) < 6 * 3600e3));
 
   const paired = session && (session.users?.length >= 2) && partner;
   if (!session || !my.name) return <Shell><Onboarding /></Shell>;
 
   const idx = TABS.findIndex((t) => t.k === tab);
   const Screen = { home: Home, chat: Chat, play: Play, baby: Nursery, us: Us }[tab] || Home;
+  const waiting = games.filter((g) => g.id !== store.openGame).sort((a, b) => b.updatedAt - a.updatedAt)[0];
+  const banner = paired && waiting && <TurnBanner g={waiting} />;
   return (
-    <Shell>
+    <Shell cls={banner ? "has-banner" : ""}>
+      {banner}
       {!paired ? <Onboarding waiting /> : <Screen key={tab} overlay={overlay} clearOverlay={() => setOverlay(null)} />}
       {paired && (
         <nav className="tabbar">
@@ -86,10 +90,22 @@ export default function App() {
   );
 }
 
-function Shell({ children }) {
+function TurnBanner({ g }) {
+  const def = DEFS[g.type] || {};
+  const invite = g.status === "invite";
+  return (
+    <button className="turn-banner" onClick={() => nav.go("play", { game: g.id })}>
+      <span style={{ fontSize: 26 }}>{def.e || "🎮"}</span>
+      <div><b>{invite ? `Game invite: ${def.n}` : `Your turn: ${def.n}`}</b><span>{invite ? "Tap to join, they're waiting" : "They're waiting for your move"}</span></div>
+      <span className="go">{invite ? "Join" : "Play"}</span>
+    </button>
+  );
+}
+
+function Shell({ children, cls = "" }) {
   return (
     <div className="stage">
-      <div className="phone">
+      <div className={"phone " + cls}>
         {children}
         <Toaster />
         <Burst />

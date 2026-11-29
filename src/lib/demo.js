@@ -2,7 +2,7 @@
 import { store, todayKey, sundayKey, uid } from "./store";
 import { SWEET_REPLIES, MOODS } from "../data/content";
 import { questionFor } from "../screens/Home";
-import { DEFS, botMove } from "../games/games";
+import { botMove } from "../games/games";
 import { finalize } from "../games/engine";
 import { DEMO_PHOTOS } from "../data/demoPhotos";
 import { STATS } from "../Baby";
@@ -79,9 +79,11 @@ function seed(st, bf, me) {
   put("meta", "main", { visit: todayKey(new Date(now + 23 * 86400e3)), visitLabel: "Christmas together 🎄", ts: now });
   // games: one finished (he won), one waiting on her
   const g1 = "gdemo1";
-  put("games", g1, { type: "trivia", status: "done", players: [bf, me], starter: bf, scores: { [bf]: 6, [me]: 5 }, clues: { [bf]: 0, [me]: 1 }, winner: bf, endedAt: now - 20 * H, ts: now - 21 * H, data: { qs: [0, 1, 2, 3, 4, 5, 6, 7], ans: {}, cut: {}, done: {} }, v: 9 });
+  put("games", g1, { type: "trivia", status: "done", players: [bf, me], starter: bf, scores: { [bf]: 6, [me]: 5 }, clues: { [bf]: 0, [me]: 1 }, winner: bf, endedAt: now - 20 * H, ts: now - 21 * H, data: { qs: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9], i: 10, cut: {} }, v: 9 });
   const board = Array(42).fill(null); board[38] = bf; board[39] = me; board[31] = bf;
-  put("games", "gdemo2", { type: "row", status: "active", players: [bf, me], starter: bf, scores: { [bf]: 0, [me]: 0 }, clues: {}, turn: me, ts: now - 2 * H, data: { board, last: 31 }, v: 3 });
+  put("games", "gdemo2", { type: "row", status: "invite", invitedBy: bf, invitedAt: now - 60e3, players: [bf, me], starter: bf, scores: { [bf]: 0, [me]: 0 }, clues: {}, turn: me, ts: now - 2 * H, data: { board, last: 31 }, v: 3 });
+  put("presence", bf, { game: "gdemo2", t: now });
+  st.seen = { [bf]: now - 4 * 60e3, [me]: now };
   // baby is left for her to create (the fun part)
 }
 
@@ -121,15 +123,23 @@ function bot(col, doc, bf, me, opts) {
 function playBot(id, bf) {
   setTimeout(() => {
     const s = store.docs.games?.[id];
-    if (!s || s.status !== "active") return;
-    const def = DEFS[s.type];
-    const needs = s.turn === bf || (def.simultaneous && !s.data?.done?.[bf]) || (s.type === "tod" && s.data.player === bf);
-    if (!needs) return;
+    if (!s) return;
+    if (s.status === "invite" && s.invitedBy !== bf) {
+      store.botPut("presence", bf, { by: bf, game: id, t: Date.now() });
+      clearInterval(window.__lbBotIv);
+      window.__lbBotIv = setInterval(() => store.botPut("presence", bf, { by: bf, game: id, t: Date.now() }), 8000);
+      store.botPut("games", id, { ...s, status: "active", turn: s.starter, startedAt: Date.now(), v: (s.v || 0) + 1 });
+      const n = store.docs.games[id];
+      if (n.turn === bf) playBot(id, bf);
+      return;
+    }
+    if (s.status !== "active" || s.turn !== bf) return;
     const next = botMove(JSON.parse(JSON.stringify(s)), bf);
     if (!next) return;
     finalize(next);
     next.v = (s.v || 0) + 1;
     store.botPut("games", id, next);
-    if (next.status === "active" && (next.turn === bf || (next.type === "tod" && next.data.player === bf && next.data.phase !== "rate"))) playBot(id, bf);
-  }, 1600 + Math.random() * 1200);
+    if (next.status === "active" && next.turn === bf) playBot(id, bf);
+    else if (next.status === "active" && next.type === "tod" && next.data.player === bf && next.data.phase !== "rate") playBot(id, bf);
+  }, 1500 + Math.random() * 1200);
 }

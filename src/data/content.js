@@ -298,3 +298,36 @@ export const SWEET_REPLIES = [
   "I was literally just thinking about you", "can I teleport now please", "hahaha I love you", "that's my baby 🥹", "😂😂😂 why are you like this",
   "counting down the days fr", "send more pics 👀", "you make my whole day better",
 ];
+
+export const MOST_LIKELY = [
+  "Who's most likely to cry at a movie?", "Who's most likely to forget an anniversary?", "Who's most likely to start a fight over food?",
+  "Who's most likely to fall asleep first on a call?", "Who's most likely to get lost in a new city?", "Who's most likely to say 'I love you' first in a fight?",
+  "Who's most likely to spend all the money on shoes?", "Who's most likely to become famous?", "Who's most likely to cook a 5-star meal?",
+  "Who's most likely to send 20 texts in a row?", "Who's most likely to be late to their own wedding?", "Who's most likely to adopt 5 pets?",
+  "Who's most likely to get jealous first?", "Who's most likely to plan the surprise date?", "Who's most likely to win an argument?",
+  "Who's most likely to laugh at the wrong moment?", "Who's most likely to snore?", "Who's most likely to cry when the baby grows up?",
+  "Who's most likely to dance in public?", "Who's most likely to eat the last slice without asking?", "Who's most likely to apologise first?",
+  "Who's most likely to stalk the other's ex?", "Who's most likely to survive a zombie apocalypse?", "Who's most likely to go viral on TikTok?",
+  "Who's most likely to fall in love all over again today?", "Who's most likely to buy a gift and give it early?",
+];
+export const NEVER_HAVE_I = [
+  "Never have I ever stalked your social media before we dated.", "Never have I ever pretended to be asleep to end a call.",
+  "Never have I ever cried over a song about us.", "Never have I ever lied about where I was.", "Never have I ever had a crush on a teacher.",
+  "Never have I ever practised a conversation in the mirror.", "Never have I ever read your messages over your shoulder.",
+  "Never have I ever eaten food that fell on the floor.", "Never have I ever sent a text to the wrong person.",
+  "Never have I ever fallen asleep in public transport and missed my stop.", "Never have I ever re-gifted a present.",
+  "Never have I ever pretended to like a gift.", "Never have I ever googled your name.", "Never have I ever sung in the shower loudly.",
+  "Never have I ever ghosted someone.", "Never have I ever been jealous of your friend.", "Never have I ever cheated in a game.",
+  "Never have I ever imagined our wedding.", "Never have I ever kept a screenshot of our chat.", "Never have I ever laughed so hard I cried.",
+  "Never have I ever been scared of the dark as an adult.", "Never have I ever skipped work or class to sleep.",
+  "Never have I ever tried to cook and burnt it.", "Never have I ever written your name with a heart.",
+];
+export const HANGMAN_WORDS = [
+  ["sunflower", "Flower"], ["valentine", "Love"], ["honeymoon", "Love"], ["chocolate", "Food"], ["pineapple", "Food"], ["jollof", "Food"],
+  ["paris", "City"], ["lagos", "City"], ["london", "City"], ["airplane", "Travel"], ["passport", "Travel"], ["suitcase", "Travel"],
+  ["giraffe", "Animal"], ["penguin", "Animal"], ["butterfly", "Animal"], ["guitar", "Music"], ["karaoke", "Music"], ["playlist", "Music"],
+  ["wedding", "Love"], ["cuddle", "Love"], ["sweetheart", "Love"], ["popcorn", "Movie night"], ["blanket", "Movie night"], ["netflix", "Movie night"],
+  ["birthday", "Party"], ["fireworks", "Party"], ["sunset", "Nature"], ["rainbow", "Nature"], ["ocean", "Nature"], ["telephone", "Long distance"],
+  ["videocall", "Long distance"], ["countdown", "Long distance"], ["timezone", "Long distance"], ["pancakes", "Food"], ["avocado", "Food"],
+];
+export const MEMORY_EMOJIS = ["💖", "🌹", "🍓", "🧸", "🍼", "💍", "🌙", "🦋", "🍕", "✈️", "🎀", "🍦"];

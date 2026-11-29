@@ -1,5 +1,5 @@
 // Lovebirds service worker: push notifications + offline shell
-const CACHE = "lovebirds-v2";
+const CACHE = "lovebirds-v3";
 self.addEventListener("install", (e) => { self.skipWaiting(); e.waitUntil(caches.open(CACHE).then((c) => c.addAll(["./", "./index.html"]).catch(() => {}))); });
 self.addEventListener("activate", (e) => e.waitUntil(self.clients.claim()));
 self.addEventListener("fetch", (e) => {
@@ -13,7 +13,7 @@ self.addEventListener("push", (e) => {
   e.waitUntil((async () => {
     await self.registration.showNotification(d.title || "Lovebirds 🐦", {
       body: d.body || "", icon: "./icon-192.png", badge: "./badge.png", tag: d.tag || undefined, renotify: !!d.tag,
-      data: { url: d.url || "/" }, vibrate: [60, 40, 60],
+      data: { url: d.url || "/" }, vibrate: d.vibrate || [120, 60, 120], requireInteraction: !!d.sticky, silent: false, timestamp: Date.now(),
     });
     try { const n = await self.registration.getNotifications(); if (self.navigator.setAppBadge) self.navigator.setAppBadge(n.length); } catch {}
   })());
