@@ -1,8 +1,9 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { store, useMe, useCol, timeAgo, DEMO } from "../lib/store";
-import { Icon, Avatar, Header, Sheet, Coin, toast, burst, haptic, Segmented } from "../ui";
+import { Icon, Avatar, Header, Sheet, Coin, toast, burst, haptic, Segmented, Empty } from "../ui";
 import { BabySVG, SKINS, HAIRS, HAIR_STYLES, ONESIES, STAGES, STATS, SHOP, statValue, stageOf, moodOf } from "../Baby";
 import { useCoins, spend, earn, myNameForPartner, N, markActive } from "../lib/love";
+import { babySounds, parentWord, isMuted, setMuted, stopSound } from "../lib/babySound";
 
 const TURN_GRACE = 6 * 3600e3;
 const SLEEP_MS = DEMO ? 60e3 : 90 * 60e3;
@@ -20,6 +21,7 @@ function Room({ baby }) {
   const [say, setSay] = useState(null);
   const [feedOpen, setFeedOpen] = useState(false);
   const [shop, setShop] = useState(null);
+  const [things, setThings] = useState(null);
   const [, tick] = useState(0);
   useEffect(() => { const t = setInterval(() => tick((x) => x + 1), 15000); return () => clearInterval(t); }, []);
   const now = Date.now();
@@ -70,13 +72,16 @@ function Room({ baby }) {
       turn: { feed: partnerId }, turnAt: { feed: Date.now() }, log: log(`fed ${he} ${item.e}`),
     }, { merge: true, notify: N(`🍼 ${myNameForPartner()} fed ${baby.name} ${item.e}`, "Next feeding is yours, parent 😌", "/#baby") });
     markActive();
-    flash("eat", "Yummy! 😋");
+    const pw = parentWord(my, 0);
+    flash("eat", `Yum yum! ${pw}! 😋`);
+    babySounds.eat(pw);
   };
   const bathe = async () => {
     if (!can("bath")) return blocked("bath", "bathe");
     await store.put("baby", "main", { stats: { clean: { v: 100, t: Date.now() } }, xp: (baby.xp || 0) + 14, turn: { bath: partnerId }, turnAt: { bath: Date.now() }, log: log("gave a bath 🛁") }, { merge: true, notify: N(`🛁 ${myNameForPartner()} bathed ${baby.name}`, `So fresh and clean ✨ Next bath is yours!`, "/#baby") });
     markActive();
     flash("bath", "Bubbles!! 🫧");
+    babySounds.bath();
   };
   const play = async () => {
     if (sleeping) return toast(`Shh… ${baby.name} is sleeping`, "🤫");
@@ -84,20 +89,42 @@ function Room({ baby }) {
     await store.put("baby", "main", { stats: { fun: { v: Math.min(100, f + 25), t: Date.now() }, energy: { v: Math.max(0, e - 8), t: Date.now() } }, xp: (baby.xp || 0) + 6, log: log("played peekaboo 🧸") }, { merge: true });
     markActive();
     flash("play", "Hehehe 😆");
+    babySounds.play();
   };
   const sleep = async () => {
     if (sleeping) {
       await store.put("baby", "main", { sleepUntil: 0, stats: { energy: { v: statValue(baby, "energy"), t: Date.now() } }, log: log("woke them up ☀️") }, { merge: true });
       return flash(null, "Good morning! ☀️");
     }
+    babySounds.sleep();
     await store.put("baby", "main", { sleepUntil: Date.now() + SLEEP_MS, stats: { energy: { v: statValue(baby, "energy"), t: Date.now() } }, xp: (baby.xp || 0) + 5, log: log("sang a lullaby 🌙") }, { merge: true, notify: N(`🌙 ${baby.name} is asleep`, `${myNameForPartner()} sang a lullaby. Keep it down 🤫`, "/#baby") });
     markActive();
   };
-  const love = () => { if (sleeping) return; flash("love", lines[Math.floor(Math.random() * lines.length)]); };
+  const love = () => {
+    if (sleeping) { flash(null, "Shhh… 😴"); return; }
+    if (mood === "cry" || mood === "sad") { babySounds.cry(); flash(null, "Waaah 😭 I need something!"); return; }
+    const r = Math.random();
+    if (r < 0.25) { const w = parentWord(my, 0); flash("love", `${w}! ${w}! 🥰`); babySounds.call(w); }
+    else { flash("love", lines[Math.floor(Math.random() * lines.length)]); r < 0.75 ? babySounds.giggle() : babySounds.coo(); }
+  };
+  const [muted, setMute] = useState(isMuted());
+  // She makes little noises by herself while you're in the room, and cries when something's wrong
+  useEffect(() => {
+    if (mood === "cry") babySounds.cry();
+    const t = setInterval(() => {
+      if (document.visibilityState !== "visible" || isMuted() || baby.sleepUntil > Date.now()) return;
+      const m = moodOf(baby);
+      if (m === "cry") return babySounds.cry();
+      const r = Math.random();
+      if (r < 0.35) babySounds.coo();
+      else if (r < 0.5) { const who = Math.random() < 0.5 ? my : partner; const w = parentWord(who, who === my ? 0 : 1); setSay(`${w}! ${w}!`); setTimeout(() => setSay(null), 2500); babySounds.call(w); }
+    }, 22000);
+    return () => { clearInterval(t); stopSound(); };
+  }, [mood]);
 
   return (
     <div className="screen fade-in">
-      <Header sub={`${STAGES[stage].name} · ${Math.max(1, Math.floor((now - baby.born) / 86400e3) + 1)} days old`} title={<>The <em className="serif-i">nursery</em></>} right={<button className="coins-pill" onClick={() => setShop("food")}><Coin size={22} />{total}</button>} />
+      <Header sub={`${STAGES[stage].name} · ${Math.max(1, Math.floor((now - baby.born) / 86400e3) + 1)} days old`} title={<>The <em className="serif-i">nursery</em></>} right={<div className="row" style={{ gap: 6 }}><button className="mini-pill" onClick={() => { setMuted(!muted); setMute(!muted); if (!muted) stopSound(); }} aria-label={muted ? "Unmute baby" : "Mute baby"}>{muted ? "🔇" : "🔊"}</button><button className="coins-pill" onClick={() => setShop("food")}><Coin size={22} />{total}</button></div>} />
 
       <div className={"nursery" + (sleeping ? " night" : "")}>
         <div className="garland">{["🎈", "⭐", "🎀", "🌙", "⭐"].map((g, i) => <span key={i}>{g}</span>)}</div>
@@ -123,6 +150,12 @@ function Room({ baby }) {
         <button onClick={play}><span className="ce">🧸</span>Play<span className="turn">anyone</span></button>
         <button onClick={sleep}><span className="ce">{sleeping ? "☀️" : "🌙"}</span>{sleeping ? "Wake" : "Sleep"}<span className="turn">{sleeping ? "zzz" : "lullaby"}</span></button>
       </div>
+
+      <button className="card baby-home-card" onClick={() => setThings("wardrobe")}>
+        <span className="bh-ic">🏠</span>
+        <div className="grow"><b>{baby.name}'s things</b><div className="tiny muted">{Object.keys(baby.hats || {}).length + Object.keys(baby.onesies || {}).length} outfits · {Object.values(baby.pantry || {}).reduce((a, b) => a + b, 0)} snacks · {Object.keys(baby.extras || {}).length} toys</div></div>
+        <Icon name="right" />
+      </button>
 
       <div className="sec"><h2>Shop</h2><span className="tiny muted" style={{ fontWeight: 700 }}>Earn coins by playing, posting & answering</span></div>
       <div className="grid3">
@@ -150,8 +183,31 @@ function Room({ baby }) {
         </div>
         <p className="center tiny muted" style={{ marginTop: 14, fontWeight: 700 }}>After you feed, it's {partner?.name}'s turn 💞</p>
       </Sheet>
+      <ThingsSheet tab={things} setTab={setThings} baby={baby} />
       <ShopSheet open={!!shop} tab={shop} setTab={setShop} onClose={() => setShop(null)} baby={baby} total={total} stage={stage} />
     </div>
+  );
+}
+
+function ThingsSheet({ tab, setTab, baby }) {
+  const wear = (patch) => store.put("baby", "main", patch, { merge: true });
+  const hats = SHOP.hats.filter((h) => baby.hats?.[h.k]);
+  const onesies = SHOP.onesies.filter((o) => o.price === 0 || baby.onesies?.[o.k]);
+  const food = SHOP.food.filter((f) => (baby.pantry?.[f.k] || 0) > 0);
+  const toys = SHOP.extras.filter((x) => baby.extras?.[x.k]);
+  return (
+    <Sheet open={!!tab} onClose={() => setTab(null)} full title={`${baby.name}'s things`}>
+      <Segmented value={tab || "wardrobe"} onChange={setTab} options={[{ v: "wardrobe", l: "Wardrobe" }, { v: "food", l: "Food" }, { v: "toys", l: "Toys" }]} />
+      <div className="center" style={{ margin: "10px 0" }}><BabySVG baby={baby} mood="happy" size={120} /></div>
+      {tab === "wardrobe" && (<>
+        <div className="eyebrow" style={{ margin: "4px 0 8px" }}>Hats & bows · tap to wear</div>
+        {hats.length ? <div className="shop-grid">{hats.map((h) => <button key={h.k} className={"shop-it owned" + (baby.hat === h.k ? " on" : "")} onClick={() => wear({ hat: baby.hat === h.k ? null : h.k })}><span className="se">{h.e}</span><span className="sn">{h.n}</span><span className="sp">{baby.hat === h.k ? "Wearing" : "Wear"}</span></button>)}</div> : <p className="tiny muted">No hats yet. Get some in the shop 🛍️</p>}
+        <div className="eyebrow" style={{ margin: "16px 0 8px" }}>Onesies</div>
+        <div className="shop-grid">{onesies.map((o) => <button key={o.k} className={"shop-it owned" + (baby.onesie === o.c ? " on" : "")} onClick={() => wear({ onesie: o.c })}><span className="se"><span style={{ width: 34, height: 34, borderRadius: 10, background: o.c, display: "block" }} /></span><span className="sn">Onesie</span><span className="sp">{baby.onesie === o.c ? "Wearing" : "Wear"}</span></button>)}</div>
+      </>)}
+      {tab === "food" && (food.length ? <div className="shop-grid">{food.map((f) => <div key={f.k} className="shop-it owned"><span className="cnt">×{baby.pantry[f.k]}</span><span className="se">{f.e}</span><span className="sn">{f.n}</span><span className="sp">In the pantry</span></div>)}</div> : <Empty emoji="🍼" title="The pantry is empty" text="Buy food in the shop so it's ready when she's hungry." />)}
+      {tab === "toys" && (toys.length ? <div className="shop-grid">{toys.map((x) => <button key={x.k} className={"shop-it owned" + (baby.equip?.[x.k] ? " on" : "")} onClick={() => wear({ equip: { [x.k]: !baby.equip?.[x.k] } })}><span className="se">{x.e}</span><span className="sn">{x.n}</span><span className="sp">{baby.equip?.[x.k] ? "Playing with it" : "Give it to her"}</span></button>)}</div> : <Empty emoji="🧸" title="No toys yet" text="Toys make her happier. Find them in the shop." />)}
+    </Sheet>
   );
 }
 

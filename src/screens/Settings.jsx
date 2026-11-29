@@ -42,6 +42,7 @@ export default function Settings({ open, onClose }) {
       <div className="list">
         <button className="li" onClick={() => startEdit("name")}><span className="ic" style={{ background: "#F0506E" }}>🙂</span>Your name<span className="val">{my.name} <Icon name="right" size={16} /></span></button>
         <button className="li" onClick={() => startEdit("calls")}><span className="ic" style={{ background: "#FF7A59" }}>💞</span>You call them<span className="val">{my.calls} <Icon name="right" size={16} /></span></button>
+        <button className="li" onClick={() => setEdit("parent")}><span className="ic" style={{ background: "#7FC8A9" }}>👶</span>The baby calls me<span className="val">{my.parentName || (my.crown === "King" ? "Dada" : "Mama")} <Icon name="right" size={16} /></span></button>
         <button className="li" onClick={() => setEdit("crown")}><span className="ic" style={{ background: "#E8A33D" }}>👑</span>Winner title<span className="val">{my.crown} <Icon name="right" size={16} /></span></button>
         {my.photo && <button className="li" onClick={() => set({ photo: null })}><span className="ic" style={{ background: "#B3A49C" }}>🗑️</span>Remove photo</button>}
       </div>
@@ -80,6 +81,9 @@ export default function Settings({ open, onClose }) {
       <Sheet open={edit === "name" || edit === "calls"} onClose={() => setEdit(null)} title={edit === "name" ? "Your name" : "What do you call them?"}>
         <input className="field" autoFocus value={val} onChange={(e) => setVal(e.target.value)} maxLength={24} />
         <button className="btn" style={{ marginTop: 14 }} disabled={!val.trim()} onClick={() => { set({ [edit]: val.trim() }); setEdit(null); }}>Save</button>
+      </Sheet>
+      <Sheet open={edit === "parent"} onClose={() => setEdit(null)} title="What does the baby call you?">
+        <div className="choice-grid">{[["Mama", "👩"], ["Dada", "👨"], ["Mommy", "🤱"], ["Daddy", "🧔"], ["Mumu", "💗"], ["Papa", "💙"]].map(([k, e]) => <button key={k} className={"choice" + (my.parentName === k ? " on" : "")} onClick={() => { set({ parentName: k }); setEdit(null); }}><span>{e}</span>{k}</button>)}</div>
       </Sheet>
       <Sheet open={edit === "crown"} onClose={() => setEdit(null)} title="When you win, call me…">
         <div className="choice-grid">{[["Queen", "👑"], ["King", "🤴"], ["Champ", "🏆"], ["Legend", "🌟"]].map(([k, e]) => <button key={k} className={"choice" + (my.crown === k ? " on" : "")} onClick={() => { set({ crown: k }); setEdit(null); }}><span>{e}</span>{k}</button>)}</div>
