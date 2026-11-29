@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { store, useStore, useMe, useList, DEMO } from "./lib/store";
-import { Icon, Toaster, Burst } from "./ui";
+import { Icon, Toaster, Burst, ConfirmButton, toast } from "./ui";
+import { endGame } from "./games/engine";
 import { markActive, refreshPushSub } from "./lib/love";
 import Onboarding from "./screens/Onboarding";
 import Home from "./screens/Home";
@@ -62,7 +63,7 @@ export default function App() {
     const lastRead = my.readAt || 0;
     return msgs.filter((m) => m.by !== me && m.ts > lastRead).length;
   }, [msgs, my.readAt, me]);
-  const games = useList("games", (g) => (g.status === "active" && g.turn === me) || (g.status === "invite" && g.invitedBy !== me && Date.now() - (g.invitedAt || 0) < 6 * 3600e3));
+  const games = useList("games", (g) => (g.status === "active" && g.turn === me && Date.now() - (g.updatedAt || 0) < 24 * 3600e3) || (g.status === "invite" && g.invitedBy !== me && Date.now() - (g.invitedAt || 0) < 6 * 3600e3));
 
   const paired = session && (session.users?.length >= 2) && partner;
   if (!session || !my.name) return <Shell><Onboarding /></Shell>;
@@ -99,11 +100,12 @@ function TurnBanner({ g }) {
   const def = DEFS[g.type] || {};
   const invite = g.status === "invite";
   return (
-    <button className="turn-banner" onClick={() => nav.go("play", { game: g.id })}>
+    <div className="turn-banner" role="button" tabIndex={0} onClick={() => nav.go("play", { game: g.id })}>
       <span style={{ fontSize: 26 }}>{def.e || "🎮"}</span>
       <div><b>{invite ? `Game invite: ${def.n}` : `Your turn: ${def.n}`}</b><span>{invite ? "Tap to join, they're waiting" : "They're waiting for your move"}</span></div>
       <span className="go">{invite ? "Join" : "Play"}</span>
-    </button>
+      <ConfirmButton className="tb-end" label="✕" confirm={invite ? "Decline?" : "End game?"} onConfirm={() => { endGame(g); toast(invite ? "Invite declined" : "Game ended"); }} />
+    </div>
   );
 }
 

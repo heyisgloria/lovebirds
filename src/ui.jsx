@@ -205,3 +205,14 @@ export function Empty({ emoji, title, text, children }) {
   );
 }
 export function haptic(ms = 12) { try { navigator.vibrate && navigator.vibrate(ms); } catch {} }
+
+/** Two-tap confirm: first tap asks "End?", second tap does it. */
+export function ConfirmButton({ label = "End game", confirm = "Tap again to end", onConfirm, className = "btn xs plain", style }) {
+  const [armed, setArmed] = useState(false);
+  useEffect(() => { if (!armed) return; const t = setTimeout(() => setArmed(false), 3000); return () => clearTimeout(t); }, [armed]);
+  return (
+    <button className={className + (armed ? " danger" : "")} style={style} onClick={(e) => { e.stopPropagation(); if (armed) { setArmed(false); onConfirm(); } else setArmed(true); }}>
+      {armed ? confirm : label}
+    </button>
+  );
+}

@@ -66,6 +66,16 @@ export async function acceptGame(s) {
 }
 export const DEFS_REF = { current: {} };
 
+/** End (or cancel) a game so it disappears from banners and the "Live now" list. */
+export async function endGame(s) {
+  const def = DEFS_REF.current[s.type] || {};
+  const wasLive = s.status === "active";
+  await store.put("games", s.id, { status: "ended", endedBy: store.session.uid, endedAt: Date.now(), turn: null }, {
+    merge: true,
+    notify: { ...N(`🛑 ${myNameForPartner()} ended ${def.n || "the game"}`, wasLive ? "You can start a new one anytime 🎮" : "The invite was cancelled", "/#play"), feed: wasLive },
+  });
+}
+
 /** Apply a move. mutate(next) edits the session clone. */
 export async function move(s, mutate, defs) {
   const me = store.session.uid;

@@ -1,8 +1,8 @@
 import React, { useEffect, useRef, useState } from "react";
 import { store, useMe, useList, useCol, timeAgo } from "../lib/store";
-import { Icon, Avatar, Header, Sheet, burst, Coin, toast } from "../ui";
+import { Icon, Avatar, Header, Sheet, burst, Coin, toast, ConfirmButton } from "../ui";
 import { GAME_DEFS, DEFS } from "../games/games";
-import { inviteGame, acceptGame, realert, move, awardGame, inGame, DEFS_REF, other } from "../games/engine";
+import { inviteGame, acceptGame, realert, move, awardGame, inGame, DEFS_REF, other, endGame } from "../games/engine";
 import { SECRET_MATCH, WOULD_YOU_RATHER, THIS_OR_THAT, MOST_LIKELY } from "../data/content";
 import { N, myNameForPartner } from "../lib/love";
 
@@ -59,11 +59,11 @@ export default function Play({ overlay, clearOverlay }) {
             const invite = g.status === "invite";
             const mine = invite ? g.invitedBy !== me : g.turn === me;
             return (
-              <button key={g.id} className={"card live-row" + (mine ? " your-turn" : "")} style={{ textAlign: "left" }} onClick={() => setOpen(g.id)}>
+              <div key={g.id} role="button" tabIndex={0} className={"card live-row" + (mine ? " your-turn" : "")} style={{ textAlign: "left", cursor: "pointer" }} onClick={() => setOpen(g.id)}>
                 <div className="live-ic" style={{ background: def.bg }}>{def.e}</div>
                 <div className="grow"><b>{def.n}</b><div className="tiny muted" style={{ fontWeight: 600 }}>{invite ? (g.invitedBy === me ? `Waiting for ${partner?.name} to join…` : `🟢 ${partner?.name} invited you. Tap to join`) : mine ? "🟢 Your turn!" : `${partner?.name}'s turn…`} {!invite && `· ${g.scores[me]}–${g.scores[partnerId]}`}</div></div>
-                <Icon name="right" />
-              </button>
+                <ConfirmButton label="End" confirm="End it?" onConfirm={() => { endGame(g); toast("Game ended"); }} />
+              </div>
             );
           })}
         </div>
@@ -162,6 +162,7 @@ function GameSheet({ id, onClose, onRematch }) {
         <div className="live-strip">
           <span className="live-p on"><i /> You</span>
           <span className={"live-p" + (partnerHere ? " on" : "")}><i /> {partner?.name} {partnerHere ? "is here" : "is away"}</span>
+          {(s.status === "active" || s.status === "invite") && <ConfirmButton label="End game" confirm="Tap again to end" style={{ marginLeft: "auto" }} onConfirm={() => { endGame(s); toast("Game ended"); onClose(); }} />}
         </div>
         {s.status === "invite" ? <Lobby s={s} def={def} me={me} P={P} partnerHere={partnerHere} />
           : (<>

@@ -159,6 +159,14 @@ function DailyQuestion() {
   const theirs = answers[`${day}_${partnerId}`];
   const [open, setOpen] = useState(false);
   const [text, setText] = useState("");
+  // Once both answers are revealed and I've seen them, the card leaves my Home (it's kept in Us → Our answers).
+  const mountedAt = useRef(Date.now());
+  const seenBefore = mine?.seenTheirsAt && mine.seenTheirsAt < mountedAt.current - 1000;
+  const [hidden, setHidden] = useState(false);
+  useEffect(() => {
+    if (mine && theirs && !mine.seenTheirsAt) store.put("answers", `${day}_${me}`, { seenTheirsAt: Date.now() }, { merge: true });
+  }, [!!mine, !!theirs]);
+  if ((mine && theirs && seenBefore) || hidden) return null;
   const send = async () => {
     if (!text.trim()) return;
     const both = !!theirs;
@@ -181,6 +189,7 @@ function DailyQuestion() {
         <div className="q-ans"><b>You</b>{mine.text}</div>
         <div className="q-ans"><b>{my.calls}</b>{theirs ? theirs.text : <span className="row" style={{ gap: 8, opacity: .9 }}><Icon name="lock" size={16} /> Waiting for {partner?.name} to answer…</span>}</div>
         {!theirs && <button className="btn" style={{ marginTop: 12, background: "rgba(255,255,255,.18)", color: "#fff", boxShadow: "none" }} onClick={() => { store.notify(N(`👀 ${myNameForPartner()} is waiting`, "Answer today's question so you can both see!", "/#home")); toast("Nudged!", "👉"); }}>Nudge them 👉</button>}
+        {theirs && <button className="btn" style={{ marginTop: 12 }} onClick={() => { setHidden(true); toast("Saved in Us → Our answers 💭"); }}>Done ✓</button>}
       </>)}
       <Sheet open={open} onClose={() => setOpen(false)} title="Your answer">
         <p className="display" style={{ fontSize: 19, lineHeight: 1.35, marginBottom: 14 }}>{q}</p>
@@ -198,6 +207,8 @@ function SundayCard() {
   const mine = letters[`${wk}_${me}`];
   const theirs = letters[`${wk}_${partnerId}`];
   if (!isSunday() && !(new Date().getDay() >= 5 && !mine)) return null;
+  // Finished: mine is written, and theirs is opened (or not due yet)
+  if (mine && (!isSunday() || (theirs && theirs.readBy?.[me]))) return null;
   return (
     <button className="letter-hero" style={{ marginTop: 14, width: "100%", textAlign: "left" }} onClick={() => nav.go("us", "letters")}>
       <span className="env">💌</span>
